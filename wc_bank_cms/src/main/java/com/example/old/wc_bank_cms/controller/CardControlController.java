@@ -1,13 +1,13 @@
 package com.example.old.wc_bank_cms.controller;
 
 import com.example.old.wc_bank_cms.entity.Card;
-import com.example.old.wc_bank_cms.repository.CardControlsRepository;
 import com.example.old.wc_bank_cms.service.CardService;
 import jakarta.annotation.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.concurrent.ThreadLocalRandom;
 
 @RestController
 @RequestMapping("cms/card")
@@ -24,11 +24,34 @@ public class CardControlController {
     }
 
     @GetMapping("/cards/{cmsId}")
-    private ResponseEntity<Card> getCard(@PathVariable String cmsId){
-        return ResponseEntity.status(200).body(cardService.getCard(cmsId));
+    private ResponseEntity<Card> getCard(@PathVariable String cmsId) throws InterruptedException {
+        slow();
+        Card card = cardService.getCard(cmsId);
+        return ResponseEntity
+                .status(200)
+                .header("pending", String.valueOf(cardService.isPending(card)))
+                .body(card);
+    }
+
+    @PostMapping("/cards/{cmsId}/lock")
+    private ResponseEntity<String> lockCard(@PathVariable String cmsId) throws InterruptedException {
+        slow();
+        boolean lockReceived = cardService.lockCard(cmsId);
+        return ResponseEntity
+                .status(lockReceived ? 202 : 409)
+                .body(lockReceived ? "Lock command received" : "A previous operation is still ongoing");
     }
 
 
 
+    private static long randomLong() {
+        return ThreadLocalRandom.current().nextLong(0, 5);
+    }
+
+
+    private static void slow() throws InterruptedException {
+        Thread.sleep(Duration.ofSeconds(randomLong()));
+        ResponseEntity.ok("done");
+    }
 
 }

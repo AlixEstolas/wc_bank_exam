@@ -1,20 +1,34 @@
 package com.example.old.wc_bank_cms.service;
 
 import com.example.old.wc_bank_cms.entity.Card;
+import com.example.old.wc_bank_cms.entity.ProcessingCache;
 import com.example.old.wc_bank_cms.repository.CardControlsRepository;
+import com.example.old.wc_bank_cms.repository.ProcessingCacheRepository;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Service
+@Slf4j
 public class CardService {
 
     @Resource
     CardControlsRepository cardControlsRepository;
+    @Resource
+    ProcessingCacheRepository processingCacheRepository;
+
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
 
     public Card createTestCard() {
         String id = UUID.randomUUID().toString();
@@ -38,7 +52,66 @@ public class CardService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
-    public Card getCard(String cmsId) {
-        return cardControlsRepository.findById(cmsId).orElse(null);
+    public static long randomLong() {
+        return ThreadLocalRandom.current().nextLong(10, 61); // 10..60 inclusive
     }
+
+    public Card getCard(String cmsId) {
+        Card existingCard = cardControlsRepository.findById(cmsId).orElse(null);
+        if (Objects.isNull(existingCard)) return null;
+
+        return existingCard;
+    }
+
+    public boolean isPending(Card existingCard) {
+
+        ProcessingCache existingCache =
+                processingCacheRepository.findById(existingCard.getCmsId()).orElse(null);
+
+        if (Objects.nonNull(existingCache)){
+
+            log.info("isPending cardID: {} expiresAt: {}", existingCache.getCardId(), existingCache.getExpiresAt());
+
+        if (existingCache.getExpiresAt().isBefore(Instant.now())) {
+            processingCacheRepository.delete(existingCache);
+            return false;
+        } else
+
+            return true;
+        }
+        return false;
+
+    }
+
+    public boolean lockCard(String cmsId) {
+        Card currentCard = getCard(cmsId);
+        if (isPending(currentCard)) return false;
+
+        currentCard.setLock(true);
+        ProcessingCache cachedOperation = objectMapper.convertValue(currentCard, ProcessingCache.class);
+        cachedOperation.setChangeStatus("PENDING");
+        cachedOperation.setRequestedAt(Instant.now());
+        cachedOperation.setExpiresAt(Instant.now().plusSeconds(65));
+        processingCacheRepository.save(
+                cachedOperation
+        );
+        long delay = randomLong();
+        log.info("Lock operation delayed for {} seconds", delay);
+        Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(Duration.ofSeconds(delay));
+                log.info("executing delayed save cardId: {}", currentCard.getCardId());
+                cardControlsRepository.save(currentCard);
+
+                cachedOperation.setChangeStatus("APPLIED");
+                processingCacheRepository.delete(cachedOperation);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        return true;
+
+
+    }
+
 }

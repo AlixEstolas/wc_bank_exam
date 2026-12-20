@@ -1,5 +1,4 @@
 $BackendBase = "http://localhost:8089"
-$CmsBase     = "http://localhost:8067"
 
 function Invoke-Api {
     param(
@@ -69,7 +68,12 @@ function Show-UserCards {
         Write-Host "Invalid selection." -ForegroundColor Yellow
         return
     }
-    Show-CardDetails -CardId $cards[$index - 1]
+    $cardId = $cards[$index - 1]
+    Show-CardDetails -CardId $cardId
+    $lock = Read-Host "Lock this card? (y/N)"
+    if ($null -ne $lock -and $lock.Trim() -match '^(y|yes)$') {
+        Lock-Card -CardId $cardId
+    }
 }
 
 function Show-CardDetails {
@@ -103,6 +107,24 @@ function Show-CardDetails {
     Write-Host "  Online limit:          $($card.onlineTransactionLimit)"
     Write-Host "  Overseas limit:        $($card.overseasTransactionLimit)"
     Write-Host "  ATM limit:             $($card.atmTransactionLimit)"
+}
+
+function Lock-Card {
+    param([string] $CardId)
+    $result = Invoke-Api -Method Post -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/lock"
+    if ($null -eq $result.StatusCode) {
+        Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
+        return
+    }
+    if ($result.StatusCode -eq 202) {
+        Write-Host "Lock request accepted (pending - will apply shortly)."
+        return
+    }
+    if ($result.StatusCode -eq 409) {
+        Write-Host "Not accepted: a previous operation is still ongoing for this card." -ForegroundColor Yellow
+        return
+    }
+    Write-Host "Backend returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red
 }
 
 function Clear-Screen {
@@ -168,19 +190,6 @@ function List-Users {
     }
 }
 
-function New-TestCard {
-    $result = Invoke-Api -Method Post -Url "$CmsBase/cms/card/createTestCard"
-    if ($null -eq $result.StatusCode) {
-        Write-Host "Could not reach CMS at $CmsBase." -ForegroundColor Red
-        return
-    }
-    if ($result.StatusCode -ne 200) {
-        Write-Host "CMS returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red
-        return
-    }
-    Write-Host "Card created: $($result.Content)"
-}
-
 $keepGoing = $true
 Clear-Screen
 while ($keepGoing) {
@@ -188,18 +197,16 @@ while ($keepGoing) {
     Write-Host "=== WC Bank Console ==="
     Write-Host "  [1] View a user's cards"
     Write-Host "  [2] Create test user"
-    Write-Host "  [3] Create test card"
-    Write-Host "  [4] List users"
-    Write-Host "  [5] Clear screen"
+    Write-Host "  [3] List users"
+    Write-Host "  [4] Clear screen"
     Write-Host "  [0] Quit"
     $choice = Read-Host "Choose an option"
     if ($null -eq $choice) { break }
     switch ($choice.Trim()) {
         "1" { Clear-Screen; Show-UserCards }
         "2" { Clear-Screen; New-TestUser }
-        "3" { Clear-Screen; New-TestCard }
-        "4" { Clear-Screen; List-Users }
-        "5" { Clear-Screen }
+        "3" { Clear-Screen; List-Users }
+        "4" { Clear-Screen }
         "0" { $keepGoing = $false }
         default { Write-Host "Invalid option." -ForegroundColor Yellow }
     }

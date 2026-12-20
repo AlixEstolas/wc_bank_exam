@@ -5,10 +5,7 @@ import com.example.old.wc_bank_backend.entity.Card;
 import com.example.old.wc_bank_backend.service.CardService;
 import jakarta.annotation.Resource;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("cards")
@@ -23,5 +20,11 @@ public class CardsController {
     private ResponseEntity<Card> getCard(@PathVariable String cardId){
 
         return ResponseEntity.status(200).body(cardService.getCard(cardId));
+    }
+
+    @PostMapping("{cardId}/lock")
+    private ResponseEntity<Void> lockCard(@PathVariable String cardId){
+        boolean lockAcknowledged = cardService.lockCard(cardId);
+        return ResponseEntity.status(lockAcknowledged ? 202 : 409).build();
     }
 }
