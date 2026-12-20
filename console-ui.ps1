@@ -4,7 +4,8 @@ function Invoke-Api {
     param(
         [string] $Method,
         [string] $Url,
-        [string] $Body
+        [string] $Body,
+        [string] $CustomerId
     )
     try {
         $request = @{
@@ -15,6 +16,9 @@ function Invoke-Api {
         if ($PSBoundParameters.ContainsKey('Body')) {
             $request["Body"] = $Body
             $request["ContentType"] = "application/json"
+        }
+        if ($PSBoundParameters.ContainsKey('CustomerId')) {
+            $request["Headers"] = @{ "X-Customer-Id" = $CustomerId }
         }
         $response = Invoke-WebRequest @request
         return [pscustomobject]@{
@@ -246,7 +250,7 @@ function Show-CardPage {
         [string] $UserId
     )
     while ($true) {
-        $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))"
+        $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))" -CustomerId $UserId
         if ($null -eq $result.StatusCode) {
             Set-Notice "Could not reach backend at $BackendBase." "Red"
             return
@@ -314,21 +318,21 @@ function Show-CardPage {
             if ($null -eq $action) { return }
             $action = $action.Trim()
             if ($action -match '^(e|edit)$') {
-                $editorResult = Show-ControlsEditor -Card $card -CardId $CardId
+                $editorResult = Show-ControlsEditor -Card $card -CardId $CardId -UserId $UserId
                 if ($editorResult -eq "done") { return }
                 if ($editorResult -eq "reload") { break }
                 continue
             }
             if ($action -match '^(l|lock|unlock)$') {
-                if (Set-CardLock -CardId $CardId -Operation $operation) { break }
+                if (Set-CardLock -CardId $CardId -Operation $operation -UserId $UserId) { break }
                 continue
             }
             if ($action -match '^(t|transactions)$') {
-                Show-Transactions -CardId $CardId -CardType $cardTypeText
+                Show-Transactions -CardId $CardId -CardType $cardTypeText -UserId $UserId
                 continue
             }
             if ($action -match '^(i|loans)$') {
-                Show-Loans -CardId $CardId
+                Show-Loans -CardId $CardId -UserId $UserId
                 continue
             }
             if ($action -match '^(v|virtual|virtual-card)$') {
@@ -344,13 +348,14 @@ function Show-CardPage {
 function Show-Transactions {
     param(
         [string] $CardId,
-        [string] $CardType
+        [string] $CardType,
+        [string] $UserId
     )
     $invariant = [System.Globalization.CultureInfo]::InvariantCulture
     while ($true) {
         Clear-Screen
         Write-Host "Loading transactions..."
-        $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-transactions"
+        $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-transactions" -CustomerId $UserId
         if ($null -eq $result.StatusCode) {
             Set-Notice "Could not reach backend at $BackendBase." "Red"
             return
@@ -422,7 +427,7 @@ function Show-Transactions {
                 Set-Notice "This transaction is already on an installment plan$termText." "Yellow"
                 continue
             }
-            $outcome = Show-InstallmentOptions -CardId $CardId -Transaction $transaction
+            $outcome = Show-InstallmentOptions -CardId $CardId -Transaction $transaction -UserId $UserId
             if ($outcome -eq "reload") { break }
         }
     }
@@ -431,14 +436,15 @@ function Show-Transactions {
 function Show-InstallmentOptions {
     param(
         [string] $CardId,
-        $Transaction
+        $Transaction,
+        [string] $UserId
     )
     $invariant = [System.Globalization.CultureInfo]::InvariantCulture
     $transactionId = [string]$Transaction.transactionId
     Clear-Screen
     Write-Host "Loading installment options..."
     $url = "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-transactions/$([uri]::EscapeDataString($transactionId))/installment-options"
-    $result = Invoke-Api -Method Get -Url $url
+    $result = Invoke-Api -Method Get -Url $url -CustomerId $UserId
     if ($null -eq $result.StatusCode) {
         Set-Notice "Could not reach backend at $BackendBase." "Red"
         return "stay"
@@ -496,7 +502,7 @@ function Show-InstallmentOptions {
         $postUrl = "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-transactions/$([uri]::EscapeDataString($transactionId))/installments"
         Clear-Screen
         Write-Host "Creating installment plan..."
-        $result = Invoke-Api -Method Post -Url $postUrl -Body $body
+        $result = Invoke-Api -Method Post -Url $postUrl -Body $body -CustomerId $UserId
         if ($null -eq $result.StatusCode) {
             Set-Notice "Could not reach backend at $BackendBase." "Red"
             continue
@@ -527,11 +533,11 @@ function Show-InstallmentOptions {
 }
 
 function Show-Loans {
-    param([string] $CardId)
+    param([string] $CardId, [string] $UserId)
     $invariant = [System.Globalization.CultureInfo]::InvariantCulture
     Clear-Screen
     Write-Host "Loading installment loans..."
-    $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-loans"
+    $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-loans" -CustomerId $UserId
     if ($null -eq $result.StatusCode) {
         Set-Notice "Could not reach backend at $BackendBase." "Red"
         return
@@ -601,7 +607,8 @@ function Show-EditControlsScreen {
 function Show-ControlsEditor {
     param(
         $Card,
-        [string] $CardId
+        [string] $CardId,
+        [string] $UserId
     )
     $origOnline = [bool]$Card.online
     $origOverseas = [bool]$Card.overseas
@@ -672,7 +679,7 @@ function Show-ControlsEditor {
             if ($atm -ne $origAtm) { $payload["atm"] = $atm }
             if ($limit -ne $origLimit) { $payload["perTransactionLimit"] = $limit }
             $body = $payload | ConvertTo-Json -Compress
-            $result = Invoke-Api -Method Put -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/controls" -Body $body
+            $result = Invoke-Api -Method Put -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/controls" -Body $body -CustomerId $UserId
             if ($null -eq $result.StatusCode) {
                 Set-Notice "Could not reach backend at $BackendBase." "Red"
                 continue
@@ -743,11 +750,12 @@ function New-VirtualCard {
 function Set-CardLock {
     param(
         [string] $CardId,
-        [string] $Operation
+        [string] $Operation,
+        [string] $UserId
     )
     $label = "Lock"
     if ($Operation -eq "unlock") { $label = "Unlock" }
-    $result = Invoke-Api -Method Post -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/$Operation"
+    $result = Invoke-Api -Method Post -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/$Operation" -CustomerId $UserId
     if ($null -eq $result.StatusCode) {
         Set-Notice "Could not reach backend at $BackendBase." "Red"
         return $false
