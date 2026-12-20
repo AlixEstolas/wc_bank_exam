@@ -215,12 +215,36 @@ function Show-UserCards {
             Set-Notice "Invalid selection." "Yellow"
             continue
         }
-        Show-CardPage -CardId $cards[$index - 1]
+        $outcome = Show-CardPage -CardId $cards[$index - 1] -UserId $data.userId
+        if ($outcome -eq "created") {
+            while ($true) {
+                Start-Screen
+                $refresh = Invoke-Api -Method Get -Url "$BackendBase/user/$([uri]::EscapeDataString($data.userId))"
+                if ($null -eq $refresh.StatusCode) {
+                    Set-Notice "Could not reach backend at $BackendBase." "Red"
+                    break
+                }
+                if ($refresh.StatusCode -eq 408) {
+                    Set-Notice "Request timed out - please try again." "Yellow"
+                    continue
+                }
+                if ($refresh.StatusCode -eq 200 -and -not [string]::IsNullOrWhiteSpace($refresh.Content)) {
+                    $data = $refresh.Content | ConvertFrom-Json
+                    $cards = @($data.ownedCards)
+                    break
+                }
+                Set-Notice "Backend returned $($refresh.StatusCode): $($refresh.Content)" "Red"
+                break
+            }
+        }
     }
 }
 
 function Show-CardPage {
-    param([string] $CardId)
+    param(
+        [string] $CardId,
+        [string] $UserId
+    )
     while ($true) {
         $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))"
         if ($null -eq $result.StatusCode) {
@@ -269,6 +293,11 @@ function Show-CardPage {
         while ($true) {
             Start-Screen
             Write-Host $cardName
+            if (-not [string]::IsNullOrWhiteSpace([string]$card.parentCard)) {
+                Write-Host "  Cardholder name:       $($card.cardholderName)"
+                Write-Host "  Expiry:                $($card.expiry)"
+                Write-Host "  Parent card:           $($card.parentCard)"
+            }
             Write-ControlValue -Text "  Locked:                $($card.lock)" -Pending $lockPending.Pending -NewValue $lockPending.NewValue
             Write-ControlValue -Text "  Online:                $($card.online)" -Pending $onlinePending.Pending -NewValue $onlinePending.NewValue
             Write-ControlValue -Text "  Overseas:              $($card.overseas)" -Pending $overseasPending.Pending -NewValue $overseasPending.NewValue
@@ -279,6 +308,7 @@ function Show-CardPage {
             Write-Host "  [l] $label this card"
             Write-Host "  [t] Transactions"
             Write-Host "  [i] Installment loans"
+            Write-Host "  [v] Request virtual card"
             Write-Host "  [b] Back"
             $action = Read-Host "Choose an action"
             if ($null -eq $action) { return }
@@ -290,7 +320,7 @@ function Show-CardPage {
                 continue
             }
             if ($action -match '^(l|lock|unlock)$') {
-                if (Set-CardLock -CardId $CardId -Operation $operation) { return }
+                if (Set-CardLock -CardId $CardId -Operation $operation) { break }
                 continue
             }
             if ($action -match '^(t|transactions)$') {
@@ -299,6 +329,10 @@ function Show-CardPage {
             }
             if ($action -match '^(i|loans)$') {
                 Show-Loans -CardId $CardId
+                continue
+            }
+            if ($action -match '^(v|virtual|virtual-card)$') {
+                if ((New-VirtualCard -UserId $UserId -ParentCardId $CardId) -eq "created") { return "created" }
                 continue
             }
             if ($action -match '^(b|back)?$') { return }
@@ -663,6 +697,49 @@ function Show-ControlsEditor {
     }
 }
 
+function New-VirtualCard {
+    param(
+        [string] $UserId,
+        [string] $ParentCardId
+    )
+    Clear-Screen
+    Write-Host "Requesting virtual card..."
+    $body = (@{ parentCardId = $ParentCardId } | ConvertTo-Json -Compress)
+    $url = "$BackendBase/user/$([uri]::EscapeDataString($UserId))/virtual-card"
+    $result = Invoke-Api -Method Post -Url $url -Body $body
+    if ($null -eq $result.StatusCode) {
+        Set-Notice "Could not reach backend at $BackendBase." "Red"
+        return "stay"
+    }
+    if ($result.StatusCode -eq 201 -or $result.StatusCode -eq 200) {
+        $virtualCard = $result.Content | ConvertFrom-Json
+        Start-Screen
+        Write-Host "Virtual card created"
+        Write-Host "  Card number:     $($virtualCard.cardId)"
+        Write-Host "  Cardholder name: $($virtualCard.cardholderName)"
+        Write-Host "  Expiry:          $($virtualCard.expiry)"
+        Write-Host "  CVV:             $($virtualCard.cvv)"
+        Write-Host "  Parent card:     $($virtualCard.parentCard)"
+        Write-Host ""
+        Read-Host "Press Enter to go back to the card list" | Out-Null
+        return "created"
+    }
+    if ($result.StatusCode -eq 408) {
+        Set-Notice "Request timed out - couldn't confirm the virtual card. Please try again." "Yellow"
+        return "stay"
+    }
+    if ($result.StatusCode -eq 404) {
+        Set-Notice "Could not request a virtual card - user or parent card not found." "Yellow"
+        return "stay"
+    }
+    if ($result.StatusCode -eq 400) {
+        Set-Notice "Invalid virtual card request." "Yellow"
+        return "stay"
+    }
+    Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
+    return "stay"
+}
+
 function Set-CardLock {
     param(
         [string] $CardId,
@@ -685,7 +762,7 @@ function Set-CardLock {
     }
     if ($result.StatusCode -eq 408) {
         Set-Notice "Request timed out - couldn't confirm the $($Operation). Please try again." "Yellow"
-        return $false
+        return $true
     }
     Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
     return $false
