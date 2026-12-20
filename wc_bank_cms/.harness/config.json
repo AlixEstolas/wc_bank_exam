@@ -1,10 +1,6 @@
 {
   "docs": {
     "stories": "docs/stories",
-    "plans": "docs/plans",
-    "reviews": "docs/reviews",
-    "effectiveAcs": "docs/effective-acceptance-criteria",
-    "modules": "docs/modules",
     "contracts": "docs/contracts"
   }
 }

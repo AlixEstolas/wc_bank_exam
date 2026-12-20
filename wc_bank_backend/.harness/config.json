@@ -1,0 +1,6 @@
+{
+  "docs": {
+    "stories": "docs/stories",
+    "contracts": "docs/contracts"
+  }
+}
