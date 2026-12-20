@@ -1,0 +1,56 @@
+package com.example.old.wc_bank_cms.controller.fake_controller;
+
+import com.example.old.wc_bank_cms.entity.fake_entities.CardTransaction;
+import com.example.old.wc_bank_cms.entity.fake_entities.InstallmentOptionsResponse;
+import com.example.old.wc_bank_cms.service.fake_service.InstallmentService;
+import com.example.old.wc_bank_cms.service.fake_service.TransactionService;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
+
+@Slf4j
+@RestController
+@RequestMapping("cms/card/cards/{cmsId}/fake-transactions")
+public class CardTransactionController {
+
+    @Resource
+    TransactionService transactionService;
+    @Resource
+    InstallmentService installmentService;
+
+    @GetMapping
+    private ResponseEntity<List<CardTransaction>> getTransactions(@PathVariable String cmsId) throws InterruptedException {
+        slow();
+        List<CardTransaction> transactions = transactionService.getTransactions(cmsId);
+        if (Objects.isNull(transactions)) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(transactions);
+    }
+
+    @GetMapping("{transactionId}/installment-options")
+    private ResponseEntity<InstallmentOptionsResponse> getInstallmentOptions(
+            @PathVariable String cmsId, @PathVariable String transactionId) throws InterruptedException {
+        slow();
+        InstallmentOptionsResponse options = installmentService.getOptions(cmsId, transactionId);
+        if (Objects.isNull(options)) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(options);
+    }
+
+    private static long randomLong() {
+        return ThreadLocalRandom.current().nextLong(1, 5);
+    }
+
+    private static void slow() throws InterruptedException {
+        Duration delay = Duration.ofSeconds(randomLong());
+        log.info("Delay for request: {}", delay.getSeconds());
+        Thread.sleep(delay);
+    }
+}
