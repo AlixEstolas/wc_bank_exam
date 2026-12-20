@@ -81,25 +81,49 @@ public class CardService {
         ProcessingCache existingCache =
                 processingCacheRepository.findById(cmsId).orElse(null);
         if (Objects.isNull(existingCache)) return null;
+        if (existingCache.getExpiresAt().isBefore(Instant.now())) {
+            log.info("Pending record expired for cardID: {} expiresAt: {}", existingCache.getCardId(), existingCache.getExpiresAt());
+            processingCacheRepository.delete(existingCache);
+            return null;
+        }
         return existingCache;
     }
 
     public boolean isPending(Card existingCard) {
-        boolean result = false;
-        ProcessingCache existingCache = getProcessingCache(existingCard.getCmsId());
-
-        if (Objects.nonNull(existingCache)) {
-
-            log.info("isPending cardID: {} expiresAt: {}", existingCache.getCardId(), existingCache.getExpiresAt());
-
-            if (existingCache.getExpiresAt().isBefore(Instant.now())) {
-                processingCacheRepository.delete(existingCache);
-                result = false;
-            } else
-                result = true;
-        }
+        boolean result = Objects.nonNull(getProcessingCache(existingCard.getCmsId()));
         log.info("Pending check for cardID: {} returned {}", existingCard.getCardId(), result);
         return result;
+    }
+
+    public void recoverPendingOperations() {
+        for (ProcessingCache pending : processingCacheRepository.findAll()) {
+            processingCacheRepository.delete(pending);
+            Card card = cardControlsRepository.findById(pending.getCmsId()).orElse(null);
+            if (Objects.isNull(card)) {
+                log.info("Recovering pending operation for missing cardID: {}, dropping record", pending.getCardId());
+                continue;
+            }
+            pending.setRequestedAt(Instant.now());
+            pending.setExpiresAt(Instant.now().plusSeconds(65));
+            processingCacheRepository.save(pending);
+            long delay = nextApplyDelaySeconds();
+            log.info("Recovered pending operation delayed for {} seconds cardId: {}", delay, card.getCardId());
+            Thread.ofVirtual().start(() -> {
+                try {
+                    Thread.sleep(Duration.ofSeconds(delay));
+                    if (pending.isLockOperation()) card.setLock(pending.isLock());
+                    if (pending.isOnlineOperation()) card.setOnline(pending.isOnline());
+                    if (pending.isOverseasOperation()) card.setOverseas(pending.isOverseas());
+                    if (pending.isAtmOperation()) card.setAtm(pending.isAtm());
+                    if (pending.isLimitOperation()) card.setPerTransactionLimit(pending.getPerTransactionLimit());
+                    log.info("executing recovered pending save cardId: {}", card.getCardId());
+                    cardControlsRepository.save(card);
+                    processingCacheRepository.delete(pending);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        }
     }
 
 

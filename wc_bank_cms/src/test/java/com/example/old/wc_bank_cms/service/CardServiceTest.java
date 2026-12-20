@@ -12,6 +12,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -256,5 +257,78 @@ class CardServiceTest {
 
         assertThat(cardService.getCard(CMS_ID)).isSameAs(existing);
         assertThat(cardService.getCard("missing")).isNull();
+    }
+
+    @Test
+    void getProcessingCachePurgesExpiredRecordAndReturnsNull() {
+        ProcessingCache expired = pendingCache(Instant.now().minusSeconds(1));
+        when(processingCacheRepository.findById(CMS_ID)).thenReturn(Optional.of(expired));
+
+        assertThat(cardService.getProcessingCache(CMS_ID)).isNull();
+        verify(processingCacheRepository).delete(expired);
+    }
+
+    @Test
+    void getProcessingCacheReturnsFreshRecord() {
+        ProcessingCache fresh = pendingCache(Instant.now().plusSeconds(30));
+        when(processingCacheRepository.findById(CMS_ID)).thenReturn(Optional.of(fresh));
+
+        assertThat(cardService.getProcessingCache(CMS_ID)).isSameAs(fresh);
+        verify(processingCacheRepository, never()).delete(any(ProcessingCache.class));
+    }
+
+    @Test
+    void recoverPendingOperationsReschedulesWithFreshDelayAndAppliesLater() {
+        setApplyDelay(1);
+        Card existing = card();
+        ProcessingCache pending = pendingCache(Instant.now().plusSeconds(30));
+        pending.setLock(true);
+        pending.setLockOperation(true);
+        pending.setOnline(false);
+        pending.setOnlineOperation(true);
+        pending.setAtm(false);
+        pending.setAtmOperation(true);
+        pending.setPerTransactionLimit(new BigDecimal("2500.00"));
+        pending.setLimitOperation(true);
+        when(processingCacheRepository.findAll()).thenReturn(List.of(pending));
+        when(cardControlsRepository.findById(CMS_ID)).thenReturn(Optional.of(existing));
+
+        cardService.recoverPendingOperations();
+
+        ArgumentCaptor<ProcessingCache> cacheCaptor = ArgumentCaptor.forClass(ProcessingCache.class);
+        verify(processingCacheRepository).delete(pending);
+        verify(processingCacheRepository).save(cacheCaptor.capture());
+        ProcessingCache rescheduled = cacheCaptor.getValue();
+        assertThat(rescheduled.isLockOperation()).isTrue();
+        assertThat(rescheduled.isOnlineOperation()).isTrue();
+        assertThat(rescheduled.isOverseasOperation()).isFalse();
+        assertThat(rescheduled.isAtmOperation()).isTrue();
+        assertThat(rescheduled.isLimitOperation()).isTrue();
+        assertThat(rescheduled.getRequestedAt()).isNotNull();
+        assertThat(rescheduled.getExpiresAt()).isAfter(Instant.now());
+        assertThat(existing.isLock()).isFalse();
+
+        verify(cardControlsRepository, timeout(5000)).save(existing);
+        assertThat(existing.isLock()).isTrue();
+        assertThat(existing.isOnline()).isFalse();
+        assertThat(existing.isOverseas()).isTrue();
+        assertThat(existing.isAtm()).isFalse();
+        assertThat(existing.getPerTransactionLimit()).isEqualByComparingTo("2500.00");
+        verify(processingCacheRepository, timeout(5000).times(2)).delete(pending);
+    }
+
+    @Test
+    void recoverPendingOperationsDropsRecordWhenCardIsMissing() {
+        ProcessingCache pending = pendingCache(Instant.now().plusSeconds(30));
+        pending.setLock(true);
+        pending.setLockOperation(true);
+        when(processingCacheRepository.findAll()).thenReturn(List.of(pending));
+        when(cardControlsRepository.findById(CMS_ID)).thenReturn(Optional.empty());
+
+        cardService.recoverPendingOperations();
+
+        verify(processingCacheRepository).delete(pending);
+        verify(processingCacheRepository, never()).save(any(ProcessingCache.class));
+        verify(cardControlsRepository, never()).save(any(Card.class));
     }
 }

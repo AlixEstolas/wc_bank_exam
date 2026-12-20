@@ -72,12 +72,12 @@ In Git Bash / Linux / macOS, use `./mvnw test` inside each service directory:
 (cd wc_virtual_card_service && ./mvnw test)
 ```
 
-Expected results (101 tests total):
+Expected results (105 tests total):
 
 | Service                              | Tests |
 |--------------------------------------|-------|
 | `wc_bank_backend`                    | 49    |
-| `wc_bank_cms`                        | 29    |
+| `wc_bank_cms`                        | 33    |
 | `wc_transactions_department_service` | 16    |
 | `wc_virtual_card_service`            | 7     |
 
@@ -184,8 +184,13 @@ troubleshooting steps, and the screen-to-endpoint reference table.
   PENDING until the CMS system finally finishes saving the changes. It also helps prevent duplicate edits to the card. A
   user would not be able to edit the card multiple times while a PENDING operation is ongoing which would prevent data
   from being lost due to conflicting changes and state differences during save (e.g. 1st request has 50 second delay but
-  2nd request has 12 second delay). When the CMS is restarted, the processingCache will keep the record, this is ok
-  because these records will expire after 65 seconds (5 seconds beyond the 60s maximum CMS POST delay). The trade off
+  2nd request has 12 second delay). If the CMS is restarted while a change is pending, the processingCache record
+  survives in MongoDB: on startup the CMS deletes the old record, saves a fresh one, and starts a new virtual thread
+  that waits another random 10-60 seconds before persisting the pending fields to the card and clearing the record,
+  so an accepted change is not lost across a restart and the original delay behavior is preserved. Records are also
+  purged on read once they expire after 65 seconds (5 seconds beyond the 60s maximum CMS POST delay), so a pending
+  state is never shown once it can no longer apply.
+  The trade off
   would be user limited user actions but in this case data integrity is better than making more edits available to the
   user. There are things that can be done to mitigate this such as building changes on top of existing processingCache
   records however to keep the app simple during my limited time I chose not to add this for now.
