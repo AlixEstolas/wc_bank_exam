@@ -1,7 +1,6 @@
 package com.example.old.wc_bank_cms.support;
 
 import com.example.old.wc_bank_cms.entity.Card;
-import com.example.old.wc_bank_cms.entity.CardStatus;
 import com.example.old.wc_bank_cms.simulation.CmsCallSimulator;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
@@ -33,11 +32,11 @@ public class CmsTestData {
     }
 
     public void seed() {
-        mongoTemplate.insert(card(CMS_REF_1, APP_CARD_ID_1, CUSTOMER_ID_1, CardStatus.UNLOCKED,
+        mongoTemplate.insert(card(CMS_REF_1, APP_CARD_ID_1, CUSTOMER_ID_1, "UNLOCKED",
                 true, false, true, "5000.00"));
-        mongoTemplate.insert(card(CMS_REF_2, APP_CARD_ID_2, CUSTOMER_ID_1, CardStatus.UNLOCKED,
+        mongoTemplate.insert(card(CMS_REF_2, APP_CARD_ID_2, CUSTOMER_ID_1, "UNLOCKED",
                 false, true, false, "2500.50"));
-        mongoTemplate.insert(card(CMS_REF_3, APP_CARD_ID_3, CUSTOMER_ID_2, CardStatus.LOCKED,
+        mongoTemplate.insert(card(CMS_REF_3, APP_CARD_ID_3, CUSTOMER_ID_2, "LOCKED",
                 true, true, true, "10000.00"));
     }
 
@@ -46,7 +45,7 @@ public class CmsTestData {
         simulator.reset();
     }
 
-    public static Card card(String cmsRef, String appCardId, String customerId, CardStatus status,
+    public static Card card(String cmsRef, String appCardId, String customerId, String status,
                             boolean online, boolean overseas, boolean atm, String perTransactionLimit) {
         Card card = new Card();
         card.setCmsRef(cmsRef);

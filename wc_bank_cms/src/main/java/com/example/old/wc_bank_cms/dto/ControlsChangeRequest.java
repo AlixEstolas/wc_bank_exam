@@ -1,10 +1,16 @@
 package com.example.old.wc_bank_cms.dto;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.math.BigDecimal;
 
-public record ControlsChangeRequest(
-        Boolean online,
-        Boolean overseas,
-        Boolean atm,
-        BigDecimal perTransactionLimit) {
+@Getter
+@Setter
+public class ControlsChangeRequest {
+
+    private Boolean online;
+    private Boolean overseas;
+    private Boolean atm;
+    private BigDecimal perTransactionLimit;
 }

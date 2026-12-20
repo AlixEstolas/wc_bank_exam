@@ -2,7 +2,6 @@ package com.example.old.wc_bank_cms.controller;
 
 import com.example.old.wc_bank_cms.dto.CardResponse;
 import com.example.old.wc_bank_cms.dto.ControlsChangeRequest;
-import com.example.old.wc_bank_cms.entity.CardStatus;
 import com.example.old.wc_bank_cms.service.CardService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,12 +28,12 @@ public class CardsController {
 
     @PostMapping("/{ref}/lock")
     public CardResponse lockCard(@PathVariable String ref) {
-        return cardService.submitStatusChange(ref, CardStatus.LOCKED);
+        return cardService.submitStatusChange(ref, "LOCKED");
     }
 
     @PostMapping("/{ref}/unlock")
     public CardResponse unlockCard(@PathVariable String ref) {
-        return cardService.submitStatusChange(ref, CardStatus.UNLOCKED);
+        return cardService.submitStatusChange(ref, "UNLOCKED");
     }
 
     @PutMapping("/{ref}/controls")

@@ -2,8 +2,6 @@ package com.example.old.wc_bank_cms.config;
 
 import com.example.old.wc_bank_cms.WcBankCmsApplication;
 import com.example.old.wc_bank_cms.dto.CardResponse;
-import com.example.old.wc_bank_cms.dto.FieldState;
-import com.example.old.wc_bank_cms.entity.CardStatus;
 import com.example.old.wc_bank_cms.service.CardService;
 import com.example.old.wc_bank_cms.support.CmsTestData;
 import com.example.old.wc_bank_cms.support.MutableClock;
@@ -34,16 +32,16 @@ class ChangeDelayConfigTest {
             clock.set(CmsTestData.FIXED_NOW);
             CardService cardService = context.getBean(CardService.class);
 
-            CardResponse pending = cardService.submitStatusChange(CMS_REF_1, CardStatus.LOCKED);
-            assertThat(pending.status().state()).isEqualTo(FieldState.PENDING);
+            CardResponse pending = cardService.submitStatusChange(CMS_REF_1, "LOCKED");
+            assertThat(pending.getStatus().getState()).isEqualTo("PENDING");
 
             clock.advance(Duration.ofSeconds(45).minusNanos(1));
-            assertThat(cardService.getCard(CMS_REF_1).status().state()).isEqualTo(FieldState.PENDING);
+            assertThat(cardService.getCard(CMS_REF_1).getStatus().getState()).isEqualTo("PENDING");
 
             clock.advance(Duration.ofNanos(1));
             CardResponse applied = cardService.getCard(CMS_REF_1);
-            assertThat(applied.status().value()).isEqualTo(CardStatus.LOCKED);
-            assertThat(applied.status().state()).isEqualTo(FieldState.APPLIED);
+            assertThat(applied.getStatus().getValue()).isEqualTo("LOCKED");
+            assertThat(applied.getStatus().getState()).isEqualTo("APPLIED");
         }
     }
 

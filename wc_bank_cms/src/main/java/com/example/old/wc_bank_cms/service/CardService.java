@@ -3,13 +3,14 @@ package com.example.old.wc_bank_cms.service;
 import com.example.old.wc_bank_cms.config.CmsProperties;
 import com.example.old.wc_bank_cms.dto.CardResponse;
 import com.example.old.wc_bank_cms.dto.ControlsChangeRequest;
-import com.example.old.wc_bank_cms.dto.ControlsView;
-import com.example.old.wc_bank_cms.dto.FieldState;
-import com.example.old.wc_bank_cms.dto.FieldView;
+import com.example.old.wc_bank_cms.entity.Atm;
 import com.example.old.wc_bank_cms.entity.Card;
 import com.example.old.wc_bank_cms.entity.CardChange;
-import com.example.old.wc_bank_cms.entity.CardStatus;
-import com.example.old.wc_bank_cms.entity.ChangeState;
+import com.example.old.wc_bank_cms.entity.Controls;
+import com.example.old.wc_bank_cms.entity.Online;
+import com.example.old.wc_bank_cms.entity.Overseas;
+import com.example.old.wc_bank_cms.entity.PerTransactionLimit;
+import com.example.old.wc_bank_cms.entity.Status;
 import com.example.old.wc_bank_cms.repository.CardChangeRepository;
 import com.example.old.wc_bank_cms.repository.CardRepository;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,8 @@ import java.time.Instant;
 
 @Service
 public class CardService {
+
+    private static final String NONE = "NONE";
 
     private final CardRepository cardRepository;
     private final CardChangeRepository cardChangeRepository;
@@ -42,7 +45,7 @@ public class CardService {
         return compose(card, change);
     }
 
-    public synchronized CardResponse submitStatusChange(String cmsRef, CardStatus newStatus) {
+    public synchronized CardResponse submitStatusChange(String cmsRef, String newStatus) {
         Card card = cardRepository.findById(cmsRef)
                 .orElseThrow(() -> new CardNotFoundException(cmsRef));
         CardChange existing = cardChangeRepository.findById(cmsRef).orElse(null);
@@ -63,20 +66,20 @@ public class CardService {
 
         CardChange newChange = new CardChange();
         newChange.setCmsRef(cmsRef);
-        newChange.setOnline(request.online());
-        newChange.setOverseas(request.overseas());
-        newChange.setAtm(request.atm());
-        newChange.setPerTransactionLimit(request.perTransactionLimit());
+        newChange.setOnline(request.getOnline());
+        newChange.setOverseas(request.getOverseas());
+        newChange.setAtm(request.getAtm());
+        newChange.setPerTransactionLimit(request.getPerTransactionLimit());
         return acceptChange(card, existing, newChange);
     }
 
     private static void validateControlsChange(ControlsChangeRequest request) {
-        if (request == null || request.online() == null || request.overseas() == null
-                || request.atm() == null || request.perTransactionLimit() == null) {
+        if (request == null || request.getOnline() == null || request.getOverseas() == null
+                || request.getAtm() == null || request.getPerTransactionLimit() == null) {
             throw new InvalidChangeException(
                     "online, overseas, atm and perTransactionLimit are all required");
         }
-        BigDecimal limit = request.perTransactionLimit();
+        BigDecimal limit = request.getPerTransactionLimit();
         if (limit.signum() < 0) {
             throw new InvalidChangeException("perTransactionLimit must not be negative");
         }
@@ -86,7 +89,7 @@ public class CardService {
     }
 
     private void applyIfElapsed(Card card, CardChange change, Instant now) {
-        if (change == null || change.getState() != ChangeState.PENDING) {
+        if (change == null || !"PENDING".equals(change.getState())) {
             return;
         }
         if (now.isBefore(change.getAcceptedAt().plus(properties.changeEffectDelay()))) {
@@ -108,55 +111,99 @@ public class CardService {
             card.setPerTransactionLimit(change.getPerTransactionLimit());
         }
         cardRepository.save(card);
-        change.setState(ChangeState.APPLIED);
+        change.setState("APPLIED");
         cardChangeRepository.save(change);
     }
 
     private CardResponse acceptChange(Card card, CardChange existing, CardChange newChange) {
-        if (existing != null && existing.getState() == ChangeState.PENDING) {
+        if (existing != null && "PENDING".equals(existing.getState())) {
             throw new ChangePendingException(card.getCmsRef());
         }
         if (existing != null) {
             cardChangeRepository.delete(existing);
         }
-        newChange.setState(ChangeState.PENDING);
+        newChange.setState("PENDING");
         newChange.setAcceptedAt(Instant.now(clock));
         cardChangeRepository.save(newChange);
         return compose(card, newChange);
     }
 
     private CardResponse compose(Card card, CardChange change) {
-        return new CardResponse(
-                card.getCmsRef(),
-                card.getAppCardId(),
-                card.getCustomerId(),
-                statusView(card, change),
-                new ControlsView(
-                        fieldView(card.isOnline(), change == null ? null : change.getOnline(), change),
-                        fieldView(card.isOverseas(), change == null ? null : change.getOverseas(), change),
-                        fieldView(card.isAtm(), change == null ? null : change.getAtm(), change),
-                        fieldView(card.getPerTransactionLimit(),
-                                change == null ? null : change.getPerTransactionLimit(), change)));
+        CardResponse response = new CardResponse();
+        response.setCmsRef(card.getCmsRef());
+        response.setAppCardId(card.getAppCardId());
+        response.setCustomerId(card.getCustomerId());
+        response.setStatus(statusView(card, change));
+        response.setControls(controlsView(card, change));
+        return response;
     }
 
-    private static FieldView<CardStatus> statusView(Card card, CardChange change) {
+    private static Status statusView(Card card, CardChange change) {
+        Status status = new Status();
         if (change != null && change.getStatus() != null) {
-            return new FieldView<>(change.getStatus(), toFieldState(change.getState()));
+            status.setValue(change.getStatus());
+            status.setState(change.getState());
+        } else {
+            status.setValue(card.getStatus());
+            status.setState(NONE);
         }
-        return new FieldView<>(card.getStatus(), FieldState.NONE);
+        return status;
     }
 
-    private static <T> FieldView<T> fieldView(T storedValue, T submittedValue, CardChange change) {
-        if (change != null && submittedValue != null) {
-            return new FieldView<>(submittedValue, toFieldState(change.getState()));
-        }
-        return new FieldView<>(storedValue, FieldState.NONE);
+    private static Controls controlsView(Card card, CardChange change) {
+        Controls controls = new Controls();
+        controls.setOnline(onlineView(card, change));
+        controls.setOverseas(overseasView(card, change));
+        controls.setAtm(atmView(card, change));
+        controls.setPerTransactionLimit(perTransactionLimitView(card, change));
+        return controls;
     }
 
-    private static FieldState toFieldState(ChangeState state) {
-        return switch (state) {
-            case PENDING -> FieldState.PENDING;
-            case APPLIED -> FieldState.APPLIED;
-        };
+    private static Online onlineView(Card card, CardChange change) {
+        Online online = new Online();
+        if (change != null && change.getOnline() != null) {
+            online.setValue(change.getOnline());
+            online.setState(change.getState());
+        } else {
+            online.setValue(card.isOnline());
+            online.setState(NONE);
+        }
+        return online;
+    }
+
+    private static Overseas overseasView(Card card, CardChange change) {
+        Overseas overseas = new Overseas();
+        if (change != null && change.getOverseas() != null) {
+            overseas.setValue(change.getOverseas());
+            overseas.setState(change.getState());
+        } else {
+            overseas.setValue(card.isOverseas());
+            overseas.setState(NONE);
+        }
+        return overseas;
+    }
+
+    private static Atm atmView(Card card, CardChange change) {
+        Atm atm = new Atm();
+        if (change != null && change.getAtm() != null) {
+            atm.setValue(change.getAtm());
+            atm.setState(change.getState());
+        } else {
+            atm.setValue(card.isAtm());
+            atm.setState(NONE);
+        }
+        return atm;
+    }
+
+    private static PerTransactionLimit perTransactionLimitView(Card card, CardChange change) {
+        PerTransactionLimit perTransactionLimit = new PerTransactionLimit();
+        if (change != null && change.getPerTransactionLimit() != null) {
+            perTransactionLimit.setValue(change.getPerTransactionLimit());
+            perTransactionLimit.setState(change.getState());
+        } else {
+            perTransactionLimit.setValue(card.getPerTransactionLimit());
+            perTransactionLimit.setState(NONE);
+        }
+        return perTransactionLimit;
     }
 }

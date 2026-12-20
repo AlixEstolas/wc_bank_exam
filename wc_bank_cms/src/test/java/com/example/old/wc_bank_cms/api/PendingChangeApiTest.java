@@ -2,7 +2,6 @@ package com.example.old.wc_bank_cms.api;
 
 import com.example.old.wc_bank_cms.entity.Card;
 import com.example.old.wc_bank_cms.entity.CardChange;
-import com.example.old.wc_bank_cms.entity.CardStatus;
 import com.example.old.wc_bank_cms.simulation.CmsCallSimulator;
 import com.example.old.wc_bank_cms.support.ApiClient;
 import com.example.old.wc_bank_cms.support.CmsTestData;
@@ -72,7 +71,7 @@ class PendingChangeApiTest {
         assertThat(get.status()).isEqualTo(200);
         assertStatus(get.json(), "LOCKED", "PENDING");
         assertControls(get.json(), true, false, true, "5000.00", "NONE");
-        assertThat(mongoTemplate.findById(CMS_REF_1, Card.class).getStatus()).isEqualTo(CardStatus.UNLOCKED);
+        assertThat(mongoTemplate.findById(CMS_REF_1, Card.class).getStatus()).isEqualTo("UNLOCKED");
     }
 
     @Test
@@ -89,7 +88,7 @@ class PendingChangeApiTest {
         assertThat(get.status()).isEqualTo(200);
         assertStatus(get.json(), "UNLOCKED", "APPLIED");
         assertControls(get.json(), true, true, true, "10000.00", "NONE");
-        assertThat(mongoTemplate.findById(CMS_REF_3, Card.class).getStatus()).isEqualTo(CardStatus.UNLOCKED);
+        assertThat(mongoTemplate.findById(CMS_REF_3, Card.class).getStatus()).isEqualTo("UNLOCKED");
     }
 
     @Test
@@ -102,13 +101,13 @@ class PendingChangeApiTest {
         ApiClient.Response beforeBoundary = client.get("/cards/" + CMS_REF_1);
         assertThat(beforeBoundary.status()).isEqualTo(200);
         assertStatus(beforeBoundary.json(), "LOCKED", "PENDING");
-        assertThat(mongoTemplate.findById(CMS_REF_1, Card.class).getStatus()).isEqualTo(CardStatus.UNLOCKED);
+        assertThat(mongoTemplate.findById(CMS_REF_1, Card.class).getStatus()).isEqualTo("UNLOCKED");
 
         clock.advance(Duration.ofNanos(1));
         ApiClient.Response atBoundary = client.get("/cards/" + CMS_REF_1);
         assertThat(atBoundary.status()).isEqualTo(200);
         assertStatus(atBoundary.json(), "LOCKED", "APPLIED");
-        assertThat(mongoTemplate.findById(CMS_REF_1, Card.class).getStatus()).isEqualTo(CardStatus.LOCKED);
+        assertThat(mongoTemplate.findById(CMS_REF_1, Card.class).getStatus()).isEqualTo("LOCKED");
 
         ApiClient.Response later = client.get("/cards/" + CMS_REF_1);
         assertThat(later.status()).isEqualTo(200);
@@ -135,7 +134,7 @@ class PendingChangeApiTest {
         assertThat(stored.isOverseas()).isTrue();
         assertThat(stored.isAtm()).isFalse();
         assertThat(stored.getPerTransactionLimit()).isEqualByComparingTo("750.25");
-        assertThat(stored.getStatus()).isEqualTo(CardStatus.UNLOCKED);
+        assertThat(stored.getStatus()).isEqualTo("UNLOCKED");
     }
 
     @Test
@@ -200,7 +199,7 @@ class PendingChangeApiTest {
         assertStatus(after.json(), "UNLOCKED", "NONE");
         assertControls(after.json(), true, false, true, "5000.00", "NONE");
         assertThat(mongoTemplate.findAll(CardChange.class)).isEmpty();
-        assertThat(mongoTemplate.findById(CMS_REF_1, Card.class).getStatus()).isEqualTo(CardStatus.UNLOCKED);
+        assertThat(mongoTemplate.findById(CMS_REF_1, Card.class).getStatus()).isEqualTo("UNLOCKED");
     }
 
     private static void assertStatus(JsonNode json, String expectedValue, String expectedState) {

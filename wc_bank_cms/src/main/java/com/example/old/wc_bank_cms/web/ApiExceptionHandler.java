@@ -16,24 +16,30 @@ public class ApiExceptionHandler {
     @ExceptionHandler(CardNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ApiError handleCardNotFound(CardNotFoundException ex) {
-        return new ApiError(ex.getMessage());
+        return apiError(ex.getMessage());
     }
 
     @ExceptionHandler(InvalidChangeException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiError handleInvalidChange(InvalidChangeException ex) {
-        return new ApiError(ex.getMessage());
+        return apiError(ex.getMessage());
     }
 
     @ExceptionHandler(ChangePendingException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ApiError handleChangePending(ChangePendingException ex) {
-        return new ApiError(ex.getMessage());
+        return apiError(ex.getMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiError handleUnreadableBody(HttpMessageNotReadableException ex) {
-        return new ApiError("Malformed or invalid request body");
+        return apiError("Malformed or invalid request body");
+    }
+
+    private static ApiError apiError(String message) {
+        ApiError error = new ApiError();
+        error.setError(message);
+        return error;
     }
 }
