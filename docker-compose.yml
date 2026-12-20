@@ -34,12 +34,23 @@ services:
       cms:
         condition: service_started
 
+  virtual-card:
+    build: ./wc_virtual_card_service
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/local
+    ports:
+      - "8072:8072"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
   backend:
     build: ./wc_bank_backend
     environment:
       SPRING_MONGODB_URI: mongodb://mongo:27017/local
       APP_CMS_BASE_URL: http://cms:8067
       APP_TRANSACTIONS_BASE_URL: http://transactions:8070
+      APP_VIRTUAL_CARD_BASE_URL: http://virtual-card:8072
     ports:
       - "8089:8089"
     depends_on:
@@ -48,6 +59,8 @@ services:
       cms:
         condition: service_started
       transactions:
+        condition: service_started
+      virtual-card:
         condition: service_started
 
 volumes:

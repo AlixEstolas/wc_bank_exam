@@ -1,4 +1,4 @@
-package com.example.old.wc_bank_backend.service;
+package com.example.wc_virtual_card_service.service;
 
 import java.util.concurrent.ThreadLocalRandom;
 
