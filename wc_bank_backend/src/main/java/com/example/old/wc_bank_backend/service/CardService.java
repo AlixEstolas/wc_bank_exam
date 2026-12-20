@@ -30,9 +30,9 @@ public class CardService {
 
     @Retryable(
             includes = {SocketTimeoutException.class},
-            maxRetries = 1,          // 1 initial + 3 retries = 4 attempts
-            delay = 500,             // ms before first retry
-            multiplier = 1,          // exponential: 500, 1000, 2000
+            maxRetries = 1,
+            delay = 500,
+            multiplier = 1,
             maxDelay = 7000,
             jitter = 100)
     public Card getCard(String cardId) {
@@ -42,13 +42,23 @@ public class CardService {
 
     public boolean lockCard(String cardId) {
         String cmsId = getCardCmsId(cardId);
+        String operation = "lock";
+        return lockOperation(cmsId, operation);
+    }
+
+    public boolean unlockCard(String cardId) {
+        String cmsId = getCardCmsId(cardId);
+        String operation = "unlock";
+        return lockOperation(cmsId, operation);
+    }
+
+    private boolean lockOperation(String cmsId, String operation) {
         ResponseEntity<Void> response = client
                 .post()
-                .uri("cms/card/cards/{cmsId}/lock", cmsId)
+                .uri("cms/card/cards/{cmsId}/{operation}", cmsId, operation)
                 .exchange((req, res) -> ResponseEntity.status(res.getStatusCode()).build());
 
         return response.getStatusCode().value() == 202;
     }
-
 
 }

@@ -44,10 +44,19 @@ public class CardControlController {
                 .body(lockReceived ? "Lock command received" : "A previous operation is still ongoing");
     }
 
+    @PostMapping("/cards/{cmsId}/unlock")
+    private ResponseEntity<String> unlockCard(@PathVariable String cmsId) throws InterruptedException {
+        slow();
+        boolean lockReceived = cardService.unlockCard(cmsId);
+        return ResponseEntity
+                .status(lockReceived ? 202 : 409)
+                .body(lockReceived ? "unlock command received" : "A previous operation is still ongoing");
+    }
+
 
 
     private static long randomLong() {
-        return ThreadLocalRandom.current().nextLong(0, 5);
+        return ThreadLocalRandom.current().nextLong(1, 5);
     }
 
 

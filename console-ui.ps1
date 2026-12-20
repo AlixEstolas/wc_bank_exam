@@ -117,12 +117,19 @@ function Show-CardPage {
     Write-Host "  Overseas limit:        $($card.overseasTransactionLimit)"
     Write-Host "  ATM limit:             $($card.atmTransactionLimit)"
 
+    $operation = "lock"
+    $prompt = "Lock this card? (y/N)"
+    if ($card.lock -eq $true) {
+        $operation = "unlock"
+        $prompt = "Unlock this card? (y/N)"
+    }
+
     while ($true) {
-        $action = Read-Host "Lock this card? (y/N)"
+        $action = Read-Host $prompt
         if ($null -eq $action) { return }
         $action = $action.Trim()
         if ($action -match '^(y|yes)$') {
-            if (Lock-Card -CardId $CardId) { return }
+            if (Set-CardLock -CardId $CardId -Operation $operation) { return }
             continue
         }
         if ($action -match '^(n|no)?$') { return }
@@ -130,15 +137,20 @@ function Show-CardPage {
     }
 }
 
-function Lock-Card {
-    param([string] $CardId)
-    $result = Invoke-Api -Method Post -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/lock"
+function Set-CardLock {
+    param(
+        [string] $CardId,
+        [string] $Operation
+    )
+    $label = "Lock"
+    if ($Operation -eq "unlock") { $label = "Unlock" }
+    $result = Invoke-Api -Method Post -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/$Operation"
     if ($null -eq $result.StatusCode) {
         Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
         return $false
     }
     if ($result.StatusCode -eq 202) {
-        Write-Host "Lock request accepted (pending - will apply shortly)."
+        Write-Host "$label request accepted (pending - will apply shortly)."
         return $true
     }
     if ($result.StatusCode -eq 409) {
@@ -146,7 +158,7 @@ function Lock-Card {
         return $true
     }
     if ($result.StatusCode -eq 408) {
-        Write-Host "Request timed out - couldn't confirm the lock. Please try again." -ForegroundColor Yellow
+        Write-Host "Request timed out - couldn't confirm the $($Operation). Please try again." -ForegroundColor Yellow
         return $false
     }
     Write-Host "Backend returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red

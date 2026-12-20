@@ -27,4 +27,10 @@ public class CardsController {
         boolean lockAcknowledged = cardService.lockCard(cardId);
         return ResponseEntity.status(lockAcknowledged ? 202 : 409).build();
     }
+
+    @PostMapping("{cardId}/unlock")
+    private ResponseEntity<Void> unlockCard(@PathVariable String cardId){
+        boolean lockAcknowledged = cardService.unlockCard(cardId);
+        return ResponseEntity.status(lockAcknowledged ? 202 : 409).build();
+    }
 }
