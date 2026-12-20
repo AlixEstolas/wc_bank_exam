@@ -1,0 +1,16 @@
+1. do we ignore new changes while a change is still ongoing?
+2. documentation of the CMS API contracts
+3. do we stop the card from spending while card changes are pending? 
+If payment operations are in a microservice outside of our team's responsibility then this question is purely out of curiosity. 
+Otherwise we would need to give that payment microservice a network access request.
+
+4. I would need the endpoint for requesting a new card otherwise this feature can only be partially shipped. 
+Because from the brief it seems that we don't control the creation of new cards. 
+I would implement an email sending feature to be sent to the relevant department until this endpoint is received.
+
+5. I would need the endpoint for requesting an installment otherwise this feature can only be partially shipped. 
+Because from the brief given it appears that the team does not have any transaction capabilities. 
+I would implement an email sending feature to be sent to the relevant department until this endpoint is received.
+
+
+
