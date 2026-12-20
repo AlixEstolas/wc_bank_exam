@@ -5,14 +5,17 @@ If payment operations are in a microservice outside of our team's responsibility
 Otherwise we would need to give that payment microservice a network access request.
 
 4. I would need the endpoint for requesting a new card otherwise this feature can only be partially shipped. 
-Because from the brief it seems that we don't control the creation of new cards. 
-I would implement an email sending feature to be sent to the relevant department until this endpoint is received.
+Because from the brief it seems that we don't control the creation of new cards.
+I would propose an email sending feature to be sent to the relevant department until this endpoint is received.
 
 5. I would need the endpoint for requesting an installment otherwise this feature can only be partially shipped. 
-Because from the brief given it appears that the team does not have any transaction capabilities. 
-I would implement an email sending feature to be sent to the relevant department until this endpoint is received.
+Because from the brief given it appears that the team does not have any transaction capabilities.
+I would propose an email sending feature to be sent to the relevant department until this endpoint is received.
 
 6. is the "PENDING" and "APPLIED" for per-field or for the whole card no matter how small the change?
 
+7. What exactly does "The CMS identifies cards by its own reference, not by the app’s card ID." mean?
+
+8. Maximum and Minimum transaction limits?
 
 
