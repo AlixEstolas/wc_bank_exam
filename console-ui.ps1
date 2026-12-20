@@ -3,10 +3,20 @@ $BackendBase = "http://localhost:8089"
 function Invoke-Api {
     param(
         [string] $Method,
-        [string] $Url
+        [string] $Url,
+        [string] $Body
     )
     try {
-        $response = Invoke-WebRequest -Uri $Url -Method $Method -UseBasicParsing
+        $request = @{
+            Uri             = $Url
+            Method          = $Method
+            UseBasicParsing = $true
+        }
+        if ($PSBoundParameters.ContainsKey('Body')) {
+            $request["Body"] = $Body
+            $request["ContentType"] = "application/json"
+        }
+        $response = Invoke-WebRequest @request
         return [pscustomobject]@{
             StatusCode = [int]$response.StatusCode
             Content    = $response.Content
@@ -113,26 +123,130 @@ function Show-CardPage {
     Write-Host "  Overseas:              $($card.overseas)"
     Write-Host "  ATM:                   $($card.atm)"
     Write-Host "  Per-transaction limit: $($card.perTransactionLimit)"
-    Write-Host "  Online limit:          $($card.onlineTransactionLimit)"
-    Write-Host "  Overseas limit:        $($card.overseasTransactionLimit)"
-    Write-Host "  ATM limit:             $($card.atmTransactionLimit)"
 
     $operation = "lock"
-    $prompt = "Lock this card? (y/N)"
+    $label = "Lock"
     if ($card.lock -eq $true) {
         $operation = "unlock"
-        $prompt = "Unlock this card? (y/N)"
+        $label = "Unlock"
     }
 
     while ($true) {
-        $action = Read-Host $prompt
+        Write-Host ""
+        Write-Host "  [e] Edit controls"
+        Write-Host "  [l] $label this card"
+        Write-Host "  [b] Back"
+        $action = Read-Host "Choose an action"
         if ($null -eq $action) { return }
         $action = $action.Trim()
-        if ($action -match '^(y|yes)$') {
+        if ($action -match '^(e|edit)$') {
+            if (Show-ControlsEditor -Card $card -CardId $CardId) { return }
+            continue
+        }
+        if ($action -match '^(l|lock|unlock)$') {
             if (Set-CardLock -CardId $CardId -Operation $operation) { return }
             continue
         }
-        if ($action -match '^(n|no)?$') { return }
+        if ($action -match '^(b|back)?$') { return }
+        Write-Host "Invalid option." -ForegroundColor Yellow
+    }
+}
+
+function Show-ControlsEditor {
+    param(
+        $Card,
+        [string] $CardId
+    )
+    $origOnline = [bool]$Card.online
+    $origOverseas = [bool]$Card.overseas
+    $origAtm = [bool]$Card.atm
+    $origLimit = $null
+    if ($null -ne $Card.perTransactionLimit) { $origLimit = [decimal]$Card.perTransactionLimit }
+
+    $online = $origOnline
+    $overseas = $origOverseas
+    $atm = $origAtm
+    $limit = $origLimit
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+
+    while ($true) {
+        $changed = ($online -ne $origOnline) -or ($overseas -ne $origOverseas) -or ($atm -ne $origAtm) -or ($limit -ne $origLimit)
+        $limitText = "(not set)"
+        if ($null -ne $limit) { $limitText = $limit.ToString($invariant) }
+        Write-Host ""
+        Write-Host "Edit controls - card $CardId"
+        Write-Host "  Online:                $online"
+        Write-Host "  Overseas:              $overseas"
+        Write-Host "  ATM:                   $atm"
+        Write-Host "  Per-transaction limit: $limitText"
+        Write-Host "  [o] Toggle Online"
+        Write-Host "  [v] Toggle Overseas"
+        Write-Host "  [a] Toggle ATM"
+        Write-Host "  [l] Set per-transaction limit"
+        Write-Host "  [s] Save changes"
+        Write-Host "  [c] Cancel"
+        $choice = Read-Host "Choose an option"
+        if ($null -eq $choice) { return $false }
+        $choice = $choice.Trim()
+        if ($choice -match '^(o|online)$') {
+            $online = -not $online
+            continue
+        }
+        if ($choice -match '^(v|overseas)$') {
+            $overseas = -not $overseas
+            continue
+        }
+        if ($choice -match '^(a|atm)$') {
+            $atm = -not $atm
+            continue
+        }
+        if ($choice -match '^(l|limit)$') {
+            while ($true) {
+                $entry = Read-Host "New per-transaction limit (blank to keep)"
+                if ($null -eq $entry) { break }
+                $entry = $entry.Trim()
+                if ([string]::IsNullOrWhiteSpace($entry)) { break }
+                if ($entry -match '^\d+(\.\d+)?$') {
+                    $limit = [decimal]::Parse($entry, $invariant)
+                    break
+                }
+                Write-Host "Invalid amount. Enter a non-negative number." -ForegroundColor Yellow
+            }
+            continue
+        }
+        if ($choice -match '^(s|save)$') {
+            if (-not $changed) {
+                Write-Host "No changes to save." -ForegroundColor Yellow
+                return $false
+            }
+            $payload = [ordered]@{
+                online              = $online
+                overseas            = $overseas
+                atm                 = $atm
+                perTransactionLimit = $limit
+            }
+            $body = $payload | ConvertTo-Json -Compress
+            $result = Invoke-Api -Method Put -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/controls" -Body $body
+            if ($null -eq $result.StatusCode) {
+                Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
+                continue
+            }
+            if ($result.StatusCode -eq 202) {
+                Write-Host "Control changes accepted (pending - will apply shortly)."
+                return $true
+            }
+            if ($result.StatusCode -eq 409) {
+                Write-Host "A previous change is still pending for this card - please try again later." -ForegroundColor Yellow
+                return $true
+            }
+            if ($result.StatusCode -eq 408) {
+                Write-Host "Request timed out - couldn't confirm the control changes. Please try again." -ForegroundColor Yellow
+                continue
+            }
+            Write-Host "Backend returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red
+            continue
+        }
+        if ($choice -match '^(c|cancel)$') { return $false }
         Write-Host "Invalid option." -ForegroundColor Yellow
     }
 }

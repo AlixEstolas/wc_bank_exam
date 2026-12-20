@@ -5,5 +5,4 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 
 public interface ProcessingCacheRepository extends MongoRepository<ProcessingCache, String> {
 
-    public ProcessingCache findByCmsIdAndChangeStatus(String cmsId, String changeStatus);
 }

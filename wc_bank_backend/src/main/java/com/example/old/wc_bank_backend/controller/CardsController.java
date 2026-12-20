@@ -33,4 +33,12 @@ public class CardsController {
         boolean lockAcknowledged = cardService.unlockCard(cardId);
         return ResponseEntity.status(lockAcknowledged ? 202 : 409).build();
     }
+
+    @PutMapping("{cardId}/controls")
+    private ResponseEntity<String> editCardControls(@PathVariable String cardId, @RequestBody String changeList) {
+        boolean editAcknowledged = cardService.editCardControls(cardId, changeList);
+        return ResponseEntity.status(editAcknowledged ? 202 : 409).build();
+    }
+
+
 }

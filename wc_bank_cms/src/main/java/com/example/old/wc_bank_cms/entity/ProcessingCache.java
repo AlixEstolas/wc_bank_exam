@@ -15,5 +15,6 @@ public class ProcessingCache extends Card{
 
     private Instant requestedAt;
     private Instant expiresAt;
+    private String operation;
 
 }

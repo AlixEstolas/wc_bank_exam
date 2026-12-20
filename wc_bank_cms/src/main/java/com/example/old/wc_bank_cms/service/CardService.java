@@ -7,6 +7,7 @@ import com.example.old.wc_bank_cms.repository.ProcessingCacheRepository;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -34,9 +35,7 @@ public class CardService {
         String id = UUID.randomUUID().toString();
         return cardControlsRepository.save(
                 Card.builder()
-                        .atmTransactionLimit(randomBigDecimal())
-                        .onlineTransactionLimit(randomBigDecimal())
-                        .overseasTransactionLimit(randomBigDecimal())
+                        .perTransactionLimit(randomBigDecimal())
                         .cardId(id.substring(0, 8))
                         .cmsId(id)
                         .build()
@@ -76,10 +75,9 @@ public class CardService {
                 processingCacheRepository.delete(existingCache);
                 result = false;
             } else
-
                 result = true;
         }
-        log.info("Pending check for cardID: {} returned {}",existingCard.getCardId(), result);
+        log.info("Pending check for cardID: {} returned {}", existingCard.getCardId(), result);
         return result;
 
     }
@@ -90,7 +88,8 @@ public class CardService {
         if (currentCard.isLock()) {
             log.info("Card is already locked.");
             return true;
-        };
+        }
+        ;
 
         currentCard.setLock(true);
         scheduleOperation(currentCard, "lock");
@@ -104,29 +103,50 @@ public class CardService {
         if (!currentCard.isLock()) {
             log.info("Card is already unlocked.");
             return true;
-        };
+        }
 
         currentCard.setLock(false);
         scheduleOperation(currentCard, "unlock");
         return true;
     }
 
+
+    public boolean editCardControls(String cmsId, String changeList) {
+        Card currentCard = getCard(cmsId);
+        if (Objects.isNull(currentCard) || isPending(currentCard)) return false;
+
+        JsonNode node = objectMapper.readTree(changeList);
+        if (node.hasNonNull("online")) {
+            currentCard.setOnline(node.get("online").asBoolean());
+        }
+        if (node.hasNonNull("overseas")) {
+            currentCard.setOverseas(node.get("overseas").asBoolean());
+        }
+        if (node.hasNonNull("atm")) {
+            currentCard.setAtm(node.get("atm").asBoolean());
+        }
+        if (node.hasNonNull("perTransactionLimit")) {
+            currentCard.setPerTransactionLimit(node.get("perTransactionLimit").asDecimal());
+        }
+
+        scheduleOperation(currentCard, "controls");
+        return true;
+    }
+
     private void scheduleOperation(Card currentCard, String operation) {
         ProcessingCache cachedOperation = objectMapper.convertValue(currentCard, ProcessingCache.class);
-        cachedOperation.setChangeStatus("PENDING");
         cachedOperation.setRequestedAt(Instant.now());
         cachedOperation.setExpiresAt(Instant.now().plusSeconds(65));
+        cachedOperation.setOperation(operation);
         processingCacheRepository.save(cachedOperation);
         long delay = randomLong();
-        log.info("{} operation delayed for {} seconds",operation, delay);
+        log.info("{} operation delayed for {} seconds", operation, delay);
 
         Thread.ofVirtual().start(() -> {
             try {
                 Thread.sleep(Duration.ofSeconds(delay));
-                log.info("executing delayed save cardId: {}", currentCard.getCardId());
+                log.info("executing delayed {} save cardId: {}", operation, currentCard.getCardId());
                 cardControlsRepository.save(currentCard);
-
-                cachedOperation.setChangeStatus("APPLIED");
                 processingCacheRepository.delete(cachedOperation);
             } catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();

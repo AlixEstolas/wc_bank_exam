@@ -18,9 +18,6 @@ public class Card {
     private String cmsId;
     private String cardId;
 
-    //PENDING or APPLIED
-    private String changeStatus;
-
     //STATUS
     private boolean lock;
 
@@ -30,8 +27,5 @@ public class Card {
     private boolean overseas;
     private boolean atm;
     private BigDecimal perTransactionLimit;
-    private BigDecimal onlineTransactionLimit;
-    private BigDecimal overseasTransactionLimit;
-    private BigDecimal atmTransactionLimit;
 
 }

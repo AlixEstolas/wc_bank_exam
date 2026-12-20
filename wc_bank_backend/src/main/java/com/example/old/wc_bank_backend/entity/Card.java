@@ -27,8 +27,5 @@ public class Card {
     private boolean overseas;
     private boolean atm;
     private BigDecimal perTransactionLimit;
-    private BigDecimal onlineTransactionLimit;
-    private BigDecimal overseasTransactionLimit;
-    private BigDecimal atmTransactionLimit;
 
 }

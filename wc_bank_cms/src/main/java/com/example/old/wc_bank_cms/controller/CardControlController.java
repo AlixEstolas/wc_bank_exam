@@ -53,6 +53,15 @@ public class CardControlController {
                 .body(lockReceived ? "unlock command received" : "A previous operation is still ongoing");
     }
 
+    @PutMapping("/cards/{cmsId}/controls")
+    private ResponseEntity<String> editCardControls(@PathVariable String cmsId, @RequestBody String changeList) throws InterruptedException {
+        slow();
+        boolean editReceived = cardService.editCardControls(cmsId, changeList);
+        return ResponseEntity
+                .status(editReceived ? 202 : 409)
+                .body(editReceived ? "edit command received" : "A previous operation is still ongoing");
+    }
+
 
 
     private static long randomLong() {

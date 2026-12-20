@@ -3,6 +3,7 @@ package com.example.old.wc_bank_backend.service;
 import com.example.old.wc_bank_backend.entity.Card;
 import com.example.old.wc_bank_backend.repository.CardRepository;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
@@ -10,6 +11,7 @@ import org.springframework.web.client.RestClient;
 
 import java.net.SocketTimeoutException;
 
+@Slf4j
 @Service
 public class CardService {
 
@@ -50,6 +52,16 @@ public class CardService {
         String cmsId = getCardCmsId(cardId);
         String operation = "unlock";
         return lockOperation(cmsId, operation);
+    }
+
+    public boolean editCardControls(String cardId, String changeList) {
+        String cmsId = getCardCmsId(cardId);
+        ResponseEntity<Void> response = client
+                .put()
+                .uri("cms/card/cards/{cmsId}/controls", cmsId)
+                .body(changeList)
+                .exchange((req, res) -> ResponseEntity.status(res.getStatusCode()).build());
+        return response.getStatusCode().value() == 202;
     }
 
     private boolean lockOperation(String cmsId, String operation) {
