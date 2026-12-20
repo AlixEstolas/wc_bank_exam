@@ -68,16 +68,16 @@ public class CardService {
         ProcessingCache existingCache =
                 processingCacheRepository.findById(existingCard.getCmsId()).orElse(null);
 
-        if (Objects.nonNull(existingCache)){
+        if (Objects.nonNull(existingCache)) {
 
             log.info("isPending cardID: {} expiresAt: {}", existingCache.getCardId(), existingCache.getExpiresAt());
 
-        if (existingCache.getExpiresAt().isBefore(Instant.now())) {
-            processingCacheRepository.delete(existingCache);
-            return false;
-        } else
+            if (existingCache.getExpiresAt().isBefore(Instant.now())) {
+                processingCacheRepository.delete(existingCache);
+                return false;
+            } else
 
-            return true;
+                return true;
         }
         return false;
 
@@ -86,17 +86,17 @@ public class CardService {
     public boolean lockCard(String cmsId) {
         Card currentCard = getCard(cmsId);
         if (isPending(currentCard)) return false;
+        if (currentCard.isLock()) return true;
 
         currentCard.setLock(true);
         ProcessingCache cachedOperation = objectMapper.convertValue(currentCard, ProcessingCache.class);
         cachedOperation.setChangeStatus("PENDING");
         cachedOperation.setRequestedAt(Instant.now());
         cachedOperation.setExpiresAt(Instant.now().plusSeconds(65));
-        processingCacheRepository.save(
-                cachedOperation
-        );
+        processingCacheRepository.save(cachedOperation);
         long delay = randomLong();
         log.info("Lock operation delayed for {} seconds", delay);
+
         Thread.ofVirtual().start(() -> {
             try {
                 Thread.sleep(Duration.ofSeconds(delay));
@@ -109,6 +109,7 @@ public class CardService {
                 Thread.currentThread().interrupt();
             }
         });
+
         return true;
 
 
