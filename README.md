@@ -1,3 +1,16 @@
+# WC Bank Cards
+
+Four Spring Boot services backed by MongoDB, plus a PowerShell console client:
+
+| Component    | Directory                            | Port  | Purpose                                          |
+|--------------|--------------------------------------|-------|--------------------------------------------------|
+| Backend      | `wc_bank_backend`                    | 8089  | Public API consumed by the console UI            |
+| CMS          | `wc_bank_cms`                        | 8067  | Card management system (card creation, controls) |
+| Transactions | `wc_transactions_department_service` | 8070  | Transactions, installments, loans                |
+| Virtual card | `wc_virtual_card_service`            | 8072  | Virtual card creation                            |
+| MongoDB      | —                                    | 27017 | Shared database (`local`) for all four services  |
+| Console UI   | `console-ui.ps1`                     | —     | Interactive PowerShell client for the Backend    |
+
 # 1. How to run it and run the tests.
 
 ## Prerequisites
@@ -230,7 +243,7 @@ troubleshooting steps, and the screen-to-endpoint reference table.
    any meaningful purpose (interest rate, available terms, etc). I would propose an email sending feature to be sent to
    the relevant department until this endpoint is received.
 6. is the "PENDING" and "APPLIED" per-field or for the whole card no matter how small the change?
-8. Maximum and Minimum transaction limits?
+7. Maximum and Minimum transaction limits?
 
 # 5. AI usage notes — which tools you used, what they generated, and what you changed, rejected, or verified yourself, with one or two concrete examples.
 
@@ -240,12 +253,12 @@ troubleshooting steps, and the screen-to-endpoint reference table.
     1. it tried to create a JSONValidator with the strictest validation possible for the Edit Control ChangeList. I
        rejected and reverted this because the code it was about to generate was way too over-engineered and it would
        make additions to this changeList very tedious.
-    1. the first implementation of the project made it rely too much on a single collection. This would make it
+    2. the first implementation of the project made it rely too much on a single collection. This would make it
        difficult to use the processingCache trick to handle the slow persistence of data. Not to mention that it would
        be logically unsound given that the reason for the slowdown is likely that collection.
-    2. The "60 seconds" that the original brief outlined was taken by the LLM as a fixed schedule instead of a variable
+    3. The "60 seconds" that the original brief outlined was taken by the LLM as a fixed schedule instead of a variable
        delay for the API. I had to stop it before it generated a plan.
-    3. I tried to use harness engineering for this project but quickly found out that the gaps being left behind for the exam are causing it to assume and give me suggestions that are way too much work and over-engineered for this demo.
+    4. I tried to use harness engineering for this project but quickly found out that the gaps being left behind for the exam are causing it to assume and give me suggestions that are way too much work and over-engineered for this demo.
 
 # 6. How I would operate
 Starting out, to get productive on a shared codebase I would have to understand the flow of the application that relates to my team. Which APIs are commonly my team's responsibility for example. From there I can trace which methods and which files I can edit safely. I can also check git history and see who frequently edits which method or file or API. I can then understand who to contact in case I need to coordinate changes with them, and also map out which parts are *usually* "ours".
@@ -258,16 +271,3 @@ I can also help mock data like I did in the project where we can use the test-da
 I would suggest that we can show that the change is PENDING on the UI while the CMS is taking its time to persist the change.
 If the PO insists that it must update quicker then I would ask the PO to coordinate with the team responsible for the CMS tool.
 As mentioned in the brief: The app tells the truth. If we make the labels update instantly then we would be lying to the user and possibly causing harm.
-# WC Bank Cards
-
-Four Spring Boot services backed by MongoDB, plus a PowerShell console client:
-
-| Component    | Directory                            | Port  | Purpose                                          |
-|--------------|--------------------------------------|-------|--------------------------------------------------|
-| Backend      | `wc_bank_backend`                    | 8089  | Public API consumed by the console UI            |
-| CMS          | `wc_bank_cms`                        | 8067  | Card management system (card creation, controls) |
-| Transactions | `wc_transactions_department_service` | 8070  | Transactions, installments, loans                |
-| Virtual card | `wc_virtual_card_service`            | 8072  | Virtual card creation                            |
-| MongoDB      | —                                    | 27017 | Shared database (`local`) for all four services  |
-| Console UI   | `console-ui.ps1`                     | —     | Interactive PowerShell client for the Backend    |
-
