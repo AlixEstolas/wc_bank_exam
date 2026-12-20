@@ -1,9 +1,7 @@
 package com.example.old.wc_bank_cms.entity;
 
 
-import lombok.Builder;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -13,11 +11,18 @@ import java.math.BigDecimal;
 @Getter
 @Setter
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class Card {
     @Id
     private String cmsId;
     private String cardId;
+
+    //STATUS
     private boolean lock;
+
+
+    //CONTROLS
     private boolean online;
     private boolean overseas;
     private boolean atm;

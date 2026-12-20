@@ -23,7 +23,7 @@ public class CardService {
                         .atmTransactionLimit(randomBigDecimal())
                         .onlineTransactionLimit(randomBigDecimal())
                         .overseasTransactionLimit(randomBigDecimal())
-                        .cardId(id.substring(0,8))
+                        .cardId(id.substring(0, 8))
                         .cmsId(id)
                         .build()
         );
@@ -36,5 +36,9 @@ public class CardService {
 
         return BigDecimal.valueOf(1_000).add(range.multiply(randomFactor))
                 .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public Card getCard(String cmsId) {
+        return cardControlsRepository.findById(cmsId).orElse(null);
     }
 }

@@ -1,0 +1,27 @@
+package com.example.old.wc_bank_backend.controller;
+
+
+import com.example.old.wc_bank_backend.entity.Card;
+import com.example.old.wc_bank_backend.service.CardService;
+import jakarta.annotation.Resource;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("cards")
+public class CardsController {
+
+    @Resource
+    private CardService cardService;
+
+
+
+    @GetMapping("{cardId}")
+    private ResponseEntity<Card> getCard(@PathVariable String cardId){
+
+        return ResponseEntity.status(200).body(cardService.getCard(cardId));
+    }
+}

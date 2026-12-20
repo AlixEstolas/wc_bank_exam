@@ -54,12 +54,59 @@ function Show-UserCards {
     Write-Host "User: $(Get-UserLabel $data)"
     if ($cards.Count -eq 0) {
         Write-Host "  (no cards owned)"
-    } else {
-        Write-Host "Cards owned ($($cards.Count)):"
-        foreach ($card in $cards) {
-            Write-Host "  - $card"
-        }
+        return
     }
+    Write-Host "Cards owned ($($cards.Count)):"
+    for ($i = 0; $i -lt $cards.Count; $i++) {
+        Write-Host "  $($i + 1). $($cards[$i])"
+    }
+    $pick = Read-Host "Select a card (1-$($cards.Count), blank to go back)"
+    if ($null -eq $pick) { return }
+    $pick = $pick.Trim()
+    if ([string]::IsNullOrWhiteSpace($pick)) { return }
+    $index = 0
+    if (-not [int]::TryParse($pick, [ref]$index) -or $index -lt 1 -or $index -gt $cards.Count) {
+        Write-Host "Invalid selection." -ForegroundColor Yellow
+        return
+    }
+    Show-CardDetails -CardId $cards[$index - 1]
+}
+
+function Show-CardDetails {
+    param([string] $CardId)
+    $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))"
+    if ($null -eq $result.StatusCode) {
+        Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
+        return
+    }
+    if ($result.StatusCode -eq 404) {
+        Write-Host "Card '$CardId' not found." -ForegroundColor Yellow
+        return
+    }
+    if ($result.StatusCode -ne 200) {
+        Write-Host "Backend returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red
+        return
+    }
+    if ([string]::IsNullOrWhiteSpace($result.Content)) {
+        Write-Host "Card '$CardId' not found." -ForegroundColor Yellow
+        return
+    }
+
+    $card = $result.Content | ConvertFrom-Json
+    Write-Host ""
+    Write-Host "Card $($card.cardId)"
+    Write-Host "  Locked:                $($card.lock)"
+    Write-Host "  Online:                $($card.online)"
+    Write-Host "  Overseas:              $($card.overseas)"
+    Write-Host "  ATM:                   $($card.atm)"
+    Write-Host "  Per-transaction limit: $($card.perTransactionLimit)"
+    Write-Host "  Online limit:          $($card.onlineTransactionLimit)"
+    Write-Host "  Overseas limit:        $($card.overseasTransactionLimit)"
+    Write-Host "  ATM limit:             $($card.atmTransactionLimit)"
+}
+
+function Clear-Screen {
+    try { Clear-Host -ErrorAction Stop } catch { }
 }
 
 function Get-UserLabel {
@@ -135,6 +182,7 @@ function New-TestCard {
 }
 
 $keepGoing = $true
+Clear-Screen
 while ($keepGoing) {
     Write-Host ""
     Write-Host "=== WC Bank Console ==="
@@ -147,11 +195,11 @@ while ($keepGoing) {
     $choice = Read-Host "Choose an option"
     if ($null -eq $choice) { break }
     switch ($choice.Trim()) {
-        "1" { Show-UserCards }
-        "2" { New-TestUser }
-        "3" { New-TestCard }
-        "4" { List-Users }
-        "5" { Clear-Host }
+        "1" { Clear-Screen; Show-UserCards }
+        "2" { Clear-Screen; New-TestUser }
+        "3" { Clear-Screen; New-TestCard }
+        "4" { Clear-Screen; List-Users }
+        "5" { Clear-Screen }
         "0" { $keepGoing = $false }
         default { Write-Host "Invalid option." -ForegroundColor Yellow }
     }
