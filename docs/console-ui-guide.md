@@ -26,12 +26,13 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Wait until `mongo`, `cms`, `transactions`, and `backend` are up (the first build takes a few minutes).
-The scripts use:
+Wait until `mongo-ai-native-exam-instance`, `cms`, `transactions`, `virtual-card`, and `backend` are up (the first
+build takes a few minutes). The scripts use:
 
 - Backend: `http://localhost:8089`
 - CMS: `http://localhost:8067`
 - Transactions: `http://localhost:8070`
+- Virtual card: `http://localhost:8072`
 - MongoDB: `mongodb://localhost:27017/local`
 
 Data persists in the `mongo_data` volume between restarts. To start from a clean database:
@@ -50,8 +51,9 @@ powershell -ExecutionPolicy Bypass -File .\test-data.ps1
 powershell -ExecutionPolicy Bypass -File .\console-ui.ps1
 ```
 
-You can run them side by side in two terminals: create users in `test-data.ps1`, then paste the user IDs into
-`console-ui.ps1`.
+User IDs come from `test-data.ps1`: create users with `[1]` (each result line is `Name (userId)`) or list existing
+users with `[2]` (`userId  username`), then paste the userId into `console-ui.ps1`. You can run the two scripts side by
+side in two terminals.
 
 ### 1.3 What the test data looks like
 
@@ -70,9 +72,11 @@ test installments. The card page title shows the type: `Card <number> (Credit)` 
 The CMS deliberately behaves like a slow legacy system, and the UI is built around that:
 
 - **Every card fetch or change request to the CMS is delayed 1–4 seconds** (random): card GET, lock, unlock, and
-  controls. The Backend's read timeout is 4 seconds, so a request that lands on the slow end can return
+  controls. The Backend's read timeout is 4 seconds, so any call that rolls a 4-second delay exceeds it — expect a
+  timeout on roughly 1 in 4 CMS-dependent requests, not as a rare edge case. A timed-out call returns
   `408 Request Timeout`. The Backend retries `GET /cards/{cardId}` once on timeout (card page), but the other calls
-  do not retry.
+  do not retry. The transactions service also calls the CMS with a 4-second timeout, which surfaces as a `503`.
+  Retrying the action is the normal workflow in this app.
 - **Accepted changes are applied asynchronously.** Lock, unlock, and control edits return `202 Accepted`
   immediately, then the CMS applies them after a random 10–60 seconds. Until then the card still shows its old
   values, and the CMS exposes the in-flight values in response headers.
@@ -85,11 +89,11 @@ The CMS deliberately behaves like a slow legacy system, and the UI is built arou
 ### 1.5 Virtual card service note
 
 The **Request virtual card** action (`[v]`) calls the Backend, which forwards to the virtual card service at
-`app.virtual-card.base-url` (default `http://localhost:8072`, overridable with `APP_VIRTUAL_CARD_BASE_URL`).
-The bundled `docker-compose.yml` starts only `mongo`, `cms`, `transactions`, and `backend` — it does not start
-`wc_virtual_card_service`. With just `docker compose up`, action `[v]` therefore shows a red
-`Backend returned 500: ...` message. The flow only succeeds once that service is running and reachable from the
-Backend.
+`app.virtual-card.base-url` (overridable with `APP_VIRTUAL_CARD_BASE_URL`). The bundled `docker-compose.yml` starts
+the `virtual-card` service (built from `wc_virtual_card_service`, host port 8072) and sets the Backend's
+`APP_VIRTUAL_CARD_BASE_URL` to `http://virtual-card:8072`, so under plain `docker compose up` the flow works as
+described in section 3.8. If that service is stopped or unreachable, the Backend cannot confirm the request and the
+console shows a red `Backend returned 500: ...` message.
 
 ---
 
@@ -124,7 +128,8 @@ Failure during creation stops the loop and lists what was already created:
 
 Press Enter to go back.
 
-> The user ID you type in `console-ui.ps1` is the **6-character ID** from `Name (userId)`, not the name.
+> User IDs for `console-ui.ps1` come from `test-data.ps1` — the **6-character ID** from `Name (userId)` in the `[1]`
+> result, or `userId` from the `[2]` user list. It is the ID, not the name.
 
 ### 2.3 `[2]` List users
 
@@ -173,7 +178,8 @@ Choose an option
 
 ### 3.2 `[1]` View a user's cards
 
-Asks `Enter user ID`:
+Asks `Enter user ID`. The user ID is obtained from `test-data.ps1`: `[1] Create users` prints `Name (userId)` and
+`[2] List users` shows `userId  username`. Enter the ID (not the name).
 
 - **Blank** -> yellow `No user ID entered.` back on the main menu.
 - **Unknown ID** (or an ID whose backend record is missing) -> yellow `User '<id>' not found.` back on the main menu.
@@ -367,7 +373,7 @@ Sends `POST /user/{userId}/virtual-card` with `{ "parentCardId": "<selected card
 - `400` -> yellow `Invalid virtual card request.`
 - `408` -> yellow `Request timed out - couldn't confirm the virtual card. Please try again.`
 - Unreachable -> red `Could not reach backend at http://localhost:8089.`
-- Other (including `500` when the virtual card service is not running — see section 1.5) -> red
+- Other (including `500` if the `virtual-card` service is stopped or unreachable — see section 1.5) -> red
   `Backend returned <code>: <message>`.
 
 ### 3.9 Notices and colours
@@ -439,17 +445,17 @@ Notices are shown at the top of whichever screen is drawn next, then cleared.
 
 | ID | Steps | Expected result |
 | --- | --- | --- |
-| UI-24 | On a card page, press `v` (requires the virtual card service reachable at the Backend's configured URL — see section 1.5). | `Requesting virtual card...` then `Virtual card created` with a new card number, uppercase cardholder name, `MM/yy` expiry, 3-digit CVV, and parent card. Enter returns to the card list, which now lists 4 cards including the new one. |
+| UI-24 | On a card page, press `v` (the bundled compose stack includes the `virtual-card` service — see section 1.5). | `Requesting virtual card...` then `Virtual card created` with a new card number, uppercase cardholder name, `MM/yy` expiry, 3-digit CVV, and parent card. Enter returns to the card list, which now lists 4 cards including the new one. |
 | UI-25 | Open the new virtual card. | Title `Card <number> (Credit|Debit)` matching the parent type; extra lines `Cardholder name`, `Expiry`, `Parent card`; controls and limit copied from the parent at creation time; CVV is not shown. |
-| UI-26 | With only `docker compose up` (no virtual card service), press `v`. | Red `Backend returned 500: ...` — expected until the virtual card service is running and reachable from the Backend. |
+| UI-26 | `docker compose stop virtual-card`, then press `v` on a card (then `docker compose start virtual-card` and retry). | Red `Backend returned 500: ...` while the service is down; after restarting it, `v` succeeds as in UI-24. |
 
 **Failure modes**
 
 | ID | Steps | Expected result |
 | --- | --- | --- |
 | UI-27 | `docker compose stop backend`, then run `[1]` and enter a userId; also try `t`/`i`/`e`-save on a card if you had one open. | Red `Could not reach backend at http://localhost:8089.` shown at the top of the next screen (main menu, card list, or card page depending on where it failed). A failed editor save keeps you in the editor with your local edits. `docker compose start backend` restores normal behaviour. |
-| UI-28 | Watch for `408` responses (they happen occasionally because CMS adds 1–4 s to every card call and the Backend timeout is 4 s). | Yellow `Request timed out - please try again.` (or the screen-specific timeout message such as `Request timed out - couldn't confirm the control changes. Please try again.`). Retrying the same action succeeds. On user lookup the script re-prompts the user ID immediately. |
-| UI-29 | Watch for red `Backend returned 503: ...` on transactions/loans/options. | Occasional and transient: the transactions service also calls the CMS with a 4 s timeout when resolving the card type. Re-open the screen to retry. |
+| UI-28 | Watch for `408` responses (they happen frequently — roughly 1 in 4 CMS-dependent calls — because CMS adds a random 1–4 s delay and the Backend timeout is 4 s). | Yellow `Request timed out - please try again.` (or the screen-specific timeout message such as `Request timed out - couldn't confirm the control changes. Please try again.`). Retrying the same action succeeds. On user lookup the script re-prompts the user ID immediately. |
+| UI-29 | Watch for red `Backend returned 503: ...` on transactions/loans/options. | Frequent and transient (same 1-in-4 CMS lookup timeout, this time in the transactions service): the card-type lookup from the CMS times out. Re-open the screen to retry. |
 
 ---
 
@@ -461,7 +467,7 @@ Notices are shown at the top of whichever screen is drawn next, then cleared.
 4. Check UI-06 (fresh card values), then press `l` and confirm UI-08 (pending label, then applied value after 10–60 s).
 5. Press `e`, toggle `Online`, set limit `150.50`, save (UI-15), and confirm the pending labels; while pending, also confirm UI-16 with a second save.
 6. Once the pending change applies, press `t`, convert one transaction to 3 months (UI-18, UI-20, UI-21), then press `i` to see the loan (UI-23).
-7. Press `v` to check the virtual card flow if the virtual card service is running (UI-24, UI-25), otherwise confirm UI-26.
+7. Press `v` on a card page to run the virtual card flow (UI-24, UI-25); to see the failure path (UI-26), `docker compose stop virtual-card` first and start it again afterwards.
 8. Press `b` back to the list, then blank to leave, then `[0]` to quit.
 
 ---
@@ -471,11 +477,11 @@ Notices are shown at the top of whichever screen is drawn next, then cleared.
 | Symptom | Cause / fix |
 | --- | --- |
 | Red `Could not reach backend at http://localhost:8089.` | Backend container not running or not finished starting. Run `docker compose ps` and `docker compose logs -f backend`. |
-| Occasional yellow timeout message | Expected: CMS adds 1–4 s per card call, Backend timeout is 4 s. Retry the action. |
+| Yellow timeout message (frequent) | Expected: CMS adds a random 1–4 s per card call and the timeout is 4 s, so roughly 1 in 4 calls times out. Retry the action. |
 | Yellow `A previous change is still pending...` text on save | A lock/unlock/edit is still applying (up to 60 s, cache expires at 65 s). Wait and retry. |
 | Card page keeps showing `(pending - new value: ...)` | The CMS applies the change after a random 10–60 s. Leave and re-open the card after waiting. |
-| Red `Backend returned 500` on `[v]` | Virtual card service not running/reachable at the Backend's configured URL (section 1.5). |
-| Red `Backend returned 503` on transactions/loans | Transient CMS lookup timeout from the transactions service; re-open the screen. |
+| Red `Backend returned 500` on `[v]` | `virtual-card` service stopped or not reachable (section 1.5). Run `docker compose start virtual-card` or check its logs. |
+| Red `Backend returned 503` on transactions/loans | Transient CMS lookup timeout from the transactions service (same 1-in-4 timeout as above); re-open the screen. |
 | Want a clean database | `docker compose down -v` then `docker compose up -d` (deletes all users, cards, transactions, loans, caches). |
 | Changed the Backend host port | Update `$BackendBase` in both `console-ui.ps1` and `test-data.ps1`. |
 

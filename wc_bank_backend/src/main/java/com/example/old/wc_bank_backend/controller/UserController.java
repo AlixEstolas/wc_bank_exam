@@ -36,7 +36,7 @@ public class UserController {
     @GetMapping
     public List<UserCardsResponse> getAllUsers() {
         return userRepository.findAll().stream()
-                .map(user -> new UserCardsResponse(user.getUserId(), user.getUsername(), user.getOwnedCards()))
+                .map(user -> new UserCardsResponse(user.getUserId(), user.getUsername(), null))
                 .toList();
     }
 

@@ -1,5 +1,5 @@
 services:
-  mongo:
+  mongo-ai-native-exam-instance:
     image: mongo:8
     ports:
       - "27017:27017"
@@ -14,22 +14,22 @@ services:
   cms:
     build: ./wc_bank_cms
     environment:
-      SPRING_MONGODB_URI: mongodb://mongo:27017/local
+      SPRING_MONGODB_URI: mongodb://mongo-ai-native-exam-instance:27017/local
     ports:
       - "8067:8067"
     depends_on:
-      mongo:
+      mongo-ai-native-exam-instance:
         condition: service_healthy
 
   transactions:
     build: ./wc_transactions_department_service
     environment:
-      SPRING_MONGODB_URI: mongodb://mongo:27017/local
+      SPRING_MONGODB_URI: mongodb://mongo-ai-native-exam-instance:27017/local
       APP_CMS_BASE_URL: http://cms:8067
     ports:
       - "8070:8070"
     depends_on:
-      mongo:
+      mongo-ai-native-exam-instance:
         condition: service_healthy
       cms:
         condition: service_started
@@ -37,24 +37,24 @@ services:
   virtual-card:
     build: ./wc_virtual_card_service
     environment:
-      SPRING_MONGODB_URI: mongodb://mongo:27017/local
+      SPRING_MONGODB_URI: mongodb://mongo-ai-native-exam-instance:27017/local
     ports:
       - "8072:8072"
     depends_on:
-      mongo:
+      mongo-ai-native-exam-instance:
         condition: service_healthy
 
   backend:
     build: ./wc_bank_backend
     environment:
-      SPRING_MONGODB_URI: mongodb://mongo:27017/local
+      SPRING_MONGODB_URI: mongodb://mongo-ai-native-exam-instance:27017/local
       APP_CMS_BASE_URL: http://cms:8067
       APP_TRANSACTIONS_BASE_URL: http://transactions:8070
       APP_VIRTUAL_CARD_BASE_URL: http://virtual-card:8072
     ports:
       - "8089:8089"
     depends_on:
-      mongo:
+      mongo-ai-native-exam-instance:
         condition: service_healthy
       cms:
         condition: service_started
