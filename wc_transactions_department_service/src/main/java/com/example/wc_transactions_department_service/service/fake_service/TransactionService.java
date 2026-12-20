@@ -1,8 +1,8 @@
-package com.example.old.wc_bank_cms.service.fake_service;
+package com.example.wc_transactions_department_service.service.fake_service;
 
-import com.example.old.wc_bank_cms.entity.fake_entities.CardTransaction;
-import com.example.old.wc_bank_cms.repository.CardControlsRepository;
-import com.example.old.wc_bank_cms.repository.fake_repository.CardTransactionRepository;
+import com.example.wc_transactions_department_service.client.CmsCardClient;
+import com.example.wc_transactions_department_service.entity.fake_entities.CardTransaction;
+import com.example.wc_transactions_department_service.repository.fake_repository.CardTransactionRepository;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 
@@ -37,12 +37,12 @@ public class TransactionService {
     );
 
     @Resource
-    CardControlsRepository cardControlsRepository;
+    CmsCardClient cmsCardClient;
     @Resource
     CardTransactionRepository cardTransactionRepository;
 
     public List<CardTransaction> getTransactions(String cmsId) {
-        if (!cardControlsRepository.existsById(cmsId)) return null;
+        if (cmsCardClient.findCardType(cmsId).isEmpty()) return null;
 
         List<CardTransaction> existing =
                 cardTransactionRepository.findByCmsIdOrderByTransactionDateDesc(cmsId);

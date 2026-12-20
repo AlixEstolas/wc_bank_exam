@@ -1,13 +1,12 @@
 package com.example.old.wc_bank_backend.controller;
 
-import com.example.old.wc_bank_backend.entity.User;
+import com.example.old.wc_bank_backend.entity.VirtualCardRequest;
+import com.example.old.wc_bank_backend.entity.VirtualCardResponse;
 import com.example.old.wc_bank_backend.repository.UserRepository;
+import com.example.old.wc_bank_backend.service.VirtualCardService;
 import jakarta.annotation.Resource;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -17,6 +16,8 @@ public class UserController {
 
     @Resource
     UserRepository userRepository;
+    @Resource
+    VirtualCardService virtualCardService;
 
     public record UserCardsResponse(String userId, String username, List<String> ownedCards) {
     }
@@ -33,5 +34,11 @@ public class UserController {
         return userRepository.findById(userId)
                 .map(user -> ResponseEntity.ok(new UserCardsResponse(user.getUserId(), user.getUsername(), user.getOwnedCards())))
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("{userId}/virtual-card")
+    public ResponseEntity<VirtualCardResponse> createVirtualCard(
+            @PathVariable String userId, @RequestBody VirtualCardRequest request) {
+        return virtualCardService.createVirtualCard(userId, request.parentCardId());
     }
 }

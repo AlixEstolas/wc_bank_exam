@@ -1,10 +1,10 @@
-package com.example.old.wc_bank_cms.controller.fake_controller;
+package com.example.wc_transactions_department_service.controller.fake_controller;
 
-import com.example.old.wc_bank_cms.entity.fake_entities.CardTransaction;
-import com.example.old.wc_bank_cms.entity.fake_entities.InstallmentOptionsResponse;
-import com.example.old.wc_bank_cms.entity.fake_entities.InstallmentRequest;
-import com.example.old.wc_bank_cms.service.fake_service.InstallmentService;
-import com.example.old.wc_bank_cms.service.fake_service.TransactionService;
+import com.example.wc_transactions_department_service.entity.fake_entities.CardTransaction;
+import com.example.wc_transactions_department_service.entity.fake_entities.InstallmentOptionsResponse;
+import com.example.wc_transactions_department_service.entity.fake_entities.InstallmentRequest;
+import com.example.wc_transactions_department_service.service.fake_service.InstallmentService;
+import com.example.wc_transactions_department_service.service.fake_service.TransactionService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -22,7 +22,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
 @RestController
-@RequestMapping("cms/card/cards/{cmsId}/fake-transactions")
+@RequestMapping("card/cards/{cmsId}/fake-transactions")
 public class CardTransactionController {
 
     @Resource

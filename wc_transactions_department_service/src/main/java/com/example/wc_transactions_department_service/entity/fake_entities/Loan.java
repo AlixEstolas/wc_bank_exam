@@ -1,4 +1,4 @@
-package com.example.old.wc_bank_cms.entity.fake_entities;
+package com.example.wc_transactions_department_service.entity.fake_entities;
 
 import lombok.*;
 import org.springframework.data.annotation.Id;
@@ -13,13 +13,17 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class CardTransaction {
+public class Loan {
     @Id
-    private String transactionId;
+    private String loanId;
     private String cmsId;
+    private String transactionId;
     private String merchant;
     private String category;
     private BigDecimal amount;
-    private Instant transactionDate;
-    private InstallmentPlan installment;
+    private int termMonths;
+    private BigDecimal monthlyInterestRatePercent;
+    private BigDecimal monthlyPayment;
+    private BigDecimal totalPayable;
+    private Instant convertedAt;
 }

@@ -33,15 +33,24 @@ public class CardService {
 
     public Card createTestCard() {
         String id = UUID.randomUUID().toString();
+        String cardType = ThreadLocalRandom.current().nextBoolean() ? "credit" : "debit";
         return cardControlsRepository.save(
                 Card.builder()
                         .perTransactionLimit(randomBigDecimal())
-                        .cardId(id.substring(0, 8))
+                        .cardId(uniqueCardNumber(cardType))
                         .cmsId(id)
-                        .cardType(ThreadLocalRandom.current().nextBoolean() ? "credit" : "debit")
+                        .cardType(cardType)
                         .build()
         );
 
+    }
+
+    private String uniqueCardNumber(String cardType) {
+        String cardNumber = CardNumberGenerator.generate(cardType);
+        while (cardControlsRepository.existsByCardId(cardNumber)) {
+            cardNumber = CardNumberGenerator.generate(cardType);
+        }
+        return cardNumber;
     }
 
     public static BigDecimal randomBigDecimal() {

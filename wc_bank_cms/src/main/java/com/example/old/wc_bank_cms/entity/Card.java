@@ -31,4 +31,9 @@ public class Card {
     private boolean atm;
     private BigDecimal perTransactionLimit;
 
+    //VIRTUAL CARD
+    private String parentCard;
+    private String expiry;
+    private String cardholderName;
+
 }

@@ -1,18 +1,16 @@
 package com.example.old.wc_bank_backend.service;
 
-import com.example.old.wc_bank_backend.entity.Card;
-import com.example.old.wc_bank_backend.entity.CardTransaction;
-import com.example.old.wc_bank_backend.entity.InstallmentOptionsResponse;
-import com.example.old.wc_bank_backend.entity.InstallmentRequest;
-import com.example.old.wc_bank_backend.entity.Loan;
+import com.example.old.wc_bank_backend.entity.*;
 import com.example.old.wc_bank_backend.repository.CardRepository;
 import jakarta.annotation.Resource;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.List;
 
 @Service
@@ -23,8 +21,15 @@ public class TransactionService {
 
     private final RestClient client;
 
-    public TransactionService(RestClient client) {
-        this.client = client;
+    public TransactionService() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(3));
+        factory.setReadTimeout(Duration.ofSeconds(6));
+
+        this.client = RestClient.builder()
+                .baseUrl("http://localhost:8070")
+                .requestFactory(factory)
+                .build();
     }
 
     public ResponseEntity<List<CardTransaction>> getTransactions(String cardId) {
@@ -32,7 +37,7 @@ public class TransactionService {
         if (cmsId == null) return ResponseEntity.notFound().build();
 
         return client.get()
-                .uri("cms/card/cards/{cmsId}/fake-transactions", cmsId)
+                .uri("card/cards/{cmsId}/fake-transactions", cmsId)
                 .exchange((req, res) -> {
                     if (isNotFound(res.getStatusCode())) {
                         return ResponseEntity.notFound().build();
@@ -51,7 +56,7 @@ public class TransactionService {
         if (cmsId == null) return ResponseEntity.notFound().build();
 
         return client.get()
-                .uri("cms/card/cards/{cmsId}/fake-transactions/{transactionId}/installment-options", cmsId, transactionId)
+                .uri("card/cards/{cmsId}/fake-transactions/{transactionId}/installment-options", cmsId, transactionId)
                 .exchange((req, res) -> {
                     if (isNotFound(res.getStatusCode())) {
                         return ResponseEntity.notFound().build();
@@ -69,7 +74,7 @@ public class TransactionService {
         if (cmsId == null) return ResponseEntity.notFound().build();
 
         return client.post()
-                .uri("cms/card/cards/{cmsId}/fake-transactions/{transactionId}/installments", cmsId, transactionId)
+                .uri("card/cards/{cmsId}/fake-transactions/{transactionId}/installments", cmsId, transactionId)
                 .body(request)
                 .exchange((req, res) -> {
                     HttpStatusCode status = res.getStatusCode();
@@ -88,7 +93,7 @@ public class TransactionService {
         if (cmsId == null) return ResponseEntity.notFound().build();
 
         return client.get()
-                .uri("cms/card/cards/{cmsId}/fake-loans", cmsId)
+                .uri("card/cards/{cmsId}/fake-loans", cmsId)
                 .exchange((req, res) -> {
                     if (isNotFound(res.getStatusCode())) {
                         return ResponseEntity.notFound().build();

@@ -5,5 +5,6 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 
 public interface CardControlsRepository extends MongoRepository<Card, String> {
 
+    boolean existsByCardId(String cardId);
 
 }

@@ -1,14 +1,13 @@
-package com.example.old.wc_bank_cms.service.fake_service;
+package com.example.wc_transactions_department_service.service.fake_service;
 
-import com.example.old.wc_bank_cms.entity.Card;
-import com.example.old.wc_bank_cms.entity.fake_entities.CardTransaction;
-import com.example.old.wc_bank_cms.entity.fake_entities.InstallmentOption;
-import com.example.old.wc_bank_cms.entity.fake_entities.InstallmentOptionsResponse;
-import com.example.old.wc_bank_cms.entity.fake_entities.InstallmentPlan;
-import com.example.old.wc_bank_cms.entity.fake_entities.Loan;
-import com.example.old.wc_bank_cms.repository.CardControlsRepository;
-import com.example.old.wc_bank_cms.repository.fake_repository.CardTransactionRepository;
-import com.example.old.wc_bank_cms.repository.fake_repository.LoanRepository;
+import com.example.wc_transactions_department_service.client.CmsCardClient;
+import com.example.wc_transactions_department_service.entity.fake_entities.CardTransaction;
+import com.example.wc_transactions_department_service.entity.fake_entities.InstallmentOption;
+import com.example.wc_transactions_department_service.entity.fake_entities.InstallmentOptionsResponse;
+import com.example.wc_transactions_department_service.entity.fake_entities.InstallmentPlan;
+import com.example.wc_transactions_department_service.entity.fake_entities.Loan;
+import com.example.wc_transactions_department_service.repository.fake_repository.CardTransactionRepository;
+import com.example.wc_transactions_department_service.repository.fake_repository.LoanRepository;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 
@@ -17,6 +16,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -33,7 +33,7 @@ public class InstallmentService {
     );
 
     @Resource
-    CardControlsRepository cardControlsRepository;
+    CmsCardClient cmsCardClient;
     @Resource
     CardTransactionRepository cardTransactionRepository;
     @Resource
@@ -43,7 +43,7 @@ public class InstallmentService {
     }
 
     public InstallmentOptionsResponse getOptions(String cmsId, String transactionId) {
-        if (!cardControlsRepository.existsById(cmsId)) return null; //check card if exists
+        if (cmsCardClient.findCardType(cmsId).isEmpty()) return null; //check card if exists
 
         CardTransaction transaction = cardTransactionRepository.findById(transactionId).orElse(null);
         if (Objects.isNull(transaction) || !cmsId.equals(transaction.getCmsId())) return null;
@@ -57,7 +57,8 @@ public class InstallmentService {
     }
 
     public ConversionResult convert(String cmsId, String transactionId, Integer termMonths) {
-        if (!cardControlsRepository.existsById(cmsId)) {
+        Optional<String> cardType = cmsCardClient.findCardType(cmsId);
+        if (cardType.isEmpty()) {
             return new ConversionResult(404, null, "Card not found");
         }
         CardTransaction transaction = cardTransactionRepository.findById(transactionId).orElse(null);
@@ -70,8 +71,7 @@ public class InstallmentService {
         if (Objects.isNull(term)) {
             return new ConversionResult(400, null, "Invalid installment term");
         }
-        Card card = cardControlsRepository.findById(cmsId).orElse(null);
-        if (Objects.isNull(card) || !"credit".equalsIgnoreCase(card.getCardType())) {
+        if (!"credit".equalsIgnoreCase(cardType.get())) {
             return new ConversionResult(409, null, "Installment conversion is only available for credit cards");
         }
         if (Objects.nonNull(transaction.getInstallment())) {
@@ -109,7 +109,7 @@ public class InstallmentService {
     }
 
     public List<Loan> getLoans(String cmsId) {
-        if (!cardControlsRepository.existsById(cmsId)) return null;
+        if (cmsCardClient.findCardType(cmsId).isEmpty()) return null;
         return loanRepository.findByCmsIdOrderByConvertedAtDesc(cmsId);
     }
 

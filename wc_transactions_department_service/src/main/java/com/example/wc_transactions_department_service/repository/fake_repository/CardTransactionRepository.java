@@ -1,6 +1,6 @@
-package com.example.old.wc_bank_cms.repository.fake_repository;
+package com.example.wc_transactions_department_service.repository.fake_repository;
 
-import com.example.old.wc_bank_cms.entity.fake_entities.CardTransaction;
+import com.example.wc_transactions_department_service.entity.fake_entities.CardTransaction;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.List;
