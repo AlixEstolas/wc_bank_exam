@@ -18,6 +18,9 @@ public class Card {
     private String cmsId;
     private String cardId;
 
+    //TYPE
+    private String cardType;
+
     //STATUS
     private boolean lock;
 

@@ -38,6 +38,7 @@ public class CardService {
                         .perTransactionLimit(randomBigDecimal())
                         .cardId(id.substring(0, 8))
                         .cmsId(id)
+                        .cardType(ThreadLocalRandom.current().nextBoolean() ? "credit" : "debit")
                         .build()
         );
 

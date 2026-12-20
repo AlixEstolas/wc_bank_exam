@@ -110,6 +110,19 @@ function Write-EditorValue {
     }
 }
 
+function Format-PhpAmount {
+    param($Amount)
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    if ($null -eq $Amount) { return "PHP -" }
+    return "PHP " + ([decimal]$Amount).ToString("N2", $invariant)
+}
+
+function Test-IsCreditCard {
+    param([string] $CardType)
+    if ([string]::IsNullOrWhiteSpace($CardType)) { return $false }
+    return $CardType.Trim().ToLower() -eq "credit"
+}
+
 function Clear-Screen {
     try { Clear-Host -ErrorAction Stop } catch { }
 }
@@ -237,6 +250,14 @@ function Show-CardPage {
         $overseasPending = Get-PendingInfo -Headers $result.Headers -Name "pendingOverseas"
         $atmPending = Get-PendingInfo -Headers $result.Headers -Name "pendingAtm"
         $limitPending = Get-PendingInfo -Headers $result.Headers -Name "pendingLimit"
+        $cardTypeText = [string]$card.cardType
+        if ($null -eq $card.cardType) { $cardTypeText = "" }
+        $cardTypeText = $cardTypeText.Trim()
+        $cardName = "Card $($card.cardId)"
+        if (-not [string]::IsNullOrWhiteSpace($cardTypeText)) {
+            $typeLabel = $cardTypeText.Substring(0, 1).ToUpper() + $cardTypeText.Substring(1).ToLower()
+            $cardName = "$cardName ($typeLabel)"
+        }
 
         $operation = "lock"
         $label = "Lock"
@@ -247,7 +268,7 @@ function Show-CardPage {
 
         while ($true) {
             Start-Screen
-            Write-Host "Card $($card.cardId)"
+            Write-Host $cardName
             Write-ControlValue -Text "  Locked:                $($card.lock)" -Pending $lockPending.Pending -NewValue $lockPending.NewValue
             Write-ControlValue -Text "  Online:                $($card.online)" -Pending $onlinePending.Pending -NewValue $onlinePending.NewValue
             Write-ControlValue -Text "  Overseas:              $($card.overseas)" -Pending $overseasPending.Pending -NewValue $overseasPending.NewValue
@@ -256,6 +277,8 @@ function Show-CardPage {
             Write-Host ""
             Write-Host "  [e] Edit controls"
             Write-Host "  [l] $label this card"
+            Write-Host "  [t] Transactions"
+            Write-Host "  [i] Installment loans"
             Write-Host "  [b] Back"
             $action = Read-Host "Choose an action"
             if ($null -eq $action) { return }
@@ -270,10 +293,249 @@ function Show-CardPage {
                 if (Set-CardLock -CardId $CardId -Operation $operation) { return }
                 continue
             }
+            if ($action -match '^(t|transactions)$') {
+                Show-Transactions -CardId $CardId -CardType $cardTypeText
+                continue
+            }
+            if ($action -match '^(i|loans)$') {
+                Show-Loans -CardId $CardId
+                continue
+            }
             if ($action -match '^(b|back)?$') { return }
             Set-Notice "Invalid option." "Yellow"
         }
     }
+}
+
+function Show-Transactions {
+    param(
+        [string] $CardId,
+        [string] $CardType
+    )
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    while ($true) {
+        Clear-Screen
+        Write-Host "Loading transactions..."
+        $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-transactions"
+        if ($null -eq $result.StatusCode) {
+            Set-Notice "Could not reach backend at $BackendBase." "Red"
+            return
+        }
+        if ($result.StatusCode -eq 408) {
+            Set-Notice "Request timed out - please try again." "Yellow"
+            return
+        }
+        if ($result.StatusCode -eq 404) {
+            Set-Notice "Transactions not found for card '$CardId'." "Yellow"
+            return
+        }
+        if ($result.StatusCode -ne 200) {
+            Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
+            return
+        }
+
+        $transactions = @()
+        if (-not [string]::IsNullOrWhiteSpace($result.Content)) {
+            $parsed = $result.Content | ConvertFrom-Json
+            if ($null -ne $parsed) { $transactions = @($parsed) }
+        }
+        if ($transactions.Count -eq 0) {
+            Start-Screen
+            Write-Host "Transactions - card $CardId"
+            Write-Host "  (no transactions)"
+            Write-Host ""
+            Read-Host "Press Enter to go back" | Out-Null
+            return
+        }
+
+        while ($true) {
+            Start-Screen
+            Write-Host "Transactions - card $CardId"
+            for ($i = 0; $i -lt $transactions.Count; $i++) {
+                $t = $transactions[$i]
+                $dateText = [string]$t.transactionDate
+                if ($null -ne $t.transactionDate) {
+                    try { $dateText = ([datetime]$t.transactionDate).ToLocalTime().ToString("yyyy-MM-dd HH:mm", $invariant) } catch { }
+                }
+                $line = "  {0,2}. {1}  {2,-16}  {3,-12}  {4}" -f ($i + 1), $dateText, ([string]$t.merchant), ([string]$t.category), (Format-PhpAmount $t.amount)
+                if ($null -ne $t.installment) {
+                    $termText = ""
+                    if ($null -ne $t.installment.termMonths) { $termText = " - $([int]$t.installment.termMonths) months" }
+                    Write-Host $line.TrimEnd() -NoNewline
+                    Write-Host " (Installment$termText)" -ForegroundColor Yellow
+                } else {
+                    Write-Host $line
+                }
+            }
+            Write-Host ""
+            $pick = Read-Host "Select a transaction (1-$($transactions.Count), blank to go back)"
+            if ($null -eq $pick) { return }
+            $pick = $pick.Trim()
+            if ([string]::IsNullOrWhiteSpace($pick)) { return }
+            $index = 0
+            if (-not [int]::TryParse($pick, [ref]$index) -or $index -lt 1 -or $index -gt $transactions.Count) {
+                Set-Notice "Invalid selection." "Yellow"
+                continue
+            }
+            $transaction = $transactions[$index - 1]
+            if (-not (Test-IsCreditCard -CardType $CardType)) {
+                Set-Notice "Installment conversion is only available for credit cards." "Yellow"
+                continue
+            }
+            if ($null -ne $transaction.installment) {
+                $termText = ""
+                if ($null -ne $transaction.installment.termMonths) { $termText = " ($([int]$transaction.installment.termMonths) months)" }
+                Set-Notice "This transaction is already on an installment plan$termText." "Yellow"
+                continue
+            }
+            $outcome = Show-InstallmentOptions -CardId $CardId -Transaction $transaction
+            if ($outcome -eq "reload") { break }
+        }
+    }
+}
+
+function Show-InstallmentOptions {
+    param(
+        [string] $CardId,
+        $Transaction
+    )
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    $transactionId = [string]$Transaction.transactionId
+    Clear-Screen
+    Write-Host "Loading installment options..."
+    $url = "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-transactions/$([uri]::EscapeDataString($transactionId))/installment-options"
+    $result = Invoke-Api -Method Get -Url $url
+    if ($null -eq $result.StatusCode) {
+        Set-Notice "Could not reach backend at $BackendBase." "Red"
+        return "stay"
+    }
+    if ($result.StatusCode -eq 408) {
+        Set-Notice "Request timed out - please try again." "Yellow"
+        return "stay"
+    }
+    if ($result.StatusCode -eq 404) {
+        Set-Notice "Installment options not found for transaction '$transactionId'." "Yellow"
+        return "stay"
+    }
+    if ($result.StatusCode -ne 200) {
+        Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
+        return "stay"
+    }
+
+    $data = $result.Content | ConvertFrom-Json
+    $options = @()
+    if ($null -ne $data.options) { $options = @($data.options) }
+    while ($true) {
+        Start-Screen
+        Write-Host "Installment options - transaction $transactionId"
+        Write-Host "  Merchant: $($Transaction.merchant)"
+        Write-Host "  Amount:   $(Format-PhpAmount $data.amount)"
+        Write-Host ""
+        if ($options.Count -eq 0) {
+            Write-Host "  (no installment options)"
+            Write-Host ""
+            Read-Host "Press Enter to go back" | Out-Null
+            return "stay"
+        }
+        for ($i = 0; $i -lt $options.Count; $i++) {
+            $opt = $options[$i]
+            $rateText = ([decimal]$opt.monthlyInterestRatePercent).ToString("0.00", $invariant)
+            $line = "  {0,2}. {1,2} months - {2}% monthly interest" -f ($i + 1), ([int]$opt.termMonths), $rateText
+            if ($null -ne $opt.monthlyPayment) {
+                $line = "$line - $(Format-PhpAmount $opt.monthlyPayment)/month"
+            }
+            Write-Host $line
+        }
+        Write-Host ""
+        $pick = Read-Host "Select an installment option (1-$($options.Count), blank to go back)"
+        if ($null -eq $pick) { return "stay" }
+        $pick = $pick.Trim()
+        if ([string]::IsNullOrWhiteSpace($pick)) { return "stay" }
+        $index = 0
+        if (-not [int]::TryParse($pick, [ref]$index) -or $index -lt 1 -or $index -gt $options.Count) {
+            Set-Notice "Invalid selection." "Yellow"
+            continue
+        }
+        $termMonths = [int]$options[$index - 1].termMonths
+        $monthlyText = Format-PhpAmount $options[$index - 1].monthlyPayment
+        $body = (@{ termMonths = $termMonths } | ConvertTo-Json -Compress)
+        $postUrl = "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-transactions/$([uri]::EscapeDataString($transactionId))/installments"
+        Clear-Screen
+        Write-Host "Creating installment plan..."
+        $result = Invoke-Api -Method Post -Url $postUrl -Body $body
+        if ($null -eq $result.StatusCode) {
+            Set-Notice "Could not reach backend at $BackendBase." "Red"
+            continue
+        }
+        if ($result.StatusCode -eq 201 -or $result.StatusCode -eq 200) {
+            Set-Notice "$termMonths-month installment plan created ($monthlyText/month)."
+            return "reload"
+        }
+        if ($result.StatusCode -eq 408) {
+            Set-Notice "Request timed out - couldn't confirm the installment plan. Please try again." "Yellow"
+            return "reload"
+        }
+        if ($result.StatusCode -eq 409) {
+            Set-Notice "This transaction can no longer be converted - it may already be on an installment plan." "Yellow"
+            return "reload"
+        }
+        if ($result.StatusCode -eq 400) {
+            Set-Notice "Invalid installment option." "Yellow"
+            continue
+        }
+        if ($result.StatusCode -eq 404) {
+            Set-Notice "Transaction '$transactionId' not found." "Yellow"
+            return "reload"
+        }
+        Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
+        continue
+    }
+}
+
+function Show-Loans {
+    param([string] $CardId)
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    Clear-Screen
+    Write-Host "Loading installment loans..."
+    $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/fake-loans"
+    if ($null -eq $result.StatusCode) {
+        Set-Notice "Could not reach backend at $BackendBase." "Red"
+        return
+    }
+    if ($result.StatusCode -eq 408) {
+        Set-Notice "Request timed out - please try again." "Yellow"
+        return
+    }
+    if ($result.StatusCode -eq 404) {
+        Set-Notice "Loans not found for card '$CardId'." "Yellow"
+        return
+    }
+    if ($result.StatusCode -ne 200) {
+        Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
+        return
+    }
+
+    $loans = @()
+    if (-not [string]::IsNullOrWhiteSpace($result.Content)) {
+        $parsed = $result.Content | ConvertFrom-Json
+        if ($null -ne $parsed) { $loans = @($parsed) }
+    }
+    Start-Screen
+    Write-Host "Installment loans - card $CardId"
+    if ($loans.Count -eq 0) {
+        Write-Host "  (no installment loans)"
+    } else {
+        for ($i = 0; $i -lt $loans.Count; $i++) {
+            $loan = $loans[$i]
+            $dateText = [string]$loan.convertedAt
+            if ($null -ne $loan.convertedAt) {
+                try { $dateText = ([datetime]$loan.convertedAt).ToLocalTime().ToString("yyyy-MM-dd HH:mm", $invariant) } catch { }
+            }
+            Write-Host ("  {0,2}. {1}  {2,-16}  {3,2} months  {4}/month  total {5}  (purchase {6})" -f ($i + 1), $dateText, ([string]$loan.merchant), ([int]$loan.termMonths), (Format-PhpAmount $loan.monthlyPayment), (Format-PhpAmount $loan.totalPayable), (Format-PhpAmount $loan.amount))
+        }
+    }
+    Write-Host ""
+    Read-Host "Press Enter to go back" | Out-Null
 }
 
 function Show-EditControlsScreen {
