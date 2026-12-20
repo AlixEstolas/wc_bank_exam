@@ -128,6 +128,7 @@ class UserControllerTest {
         mockMvc.perform(get("/user"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].userId").value(USER_ID))
-                .andExpect(jsonPath("$[0].ownedCards[0]").value(PARENT_CARD_ID));
+                .andExpect(jsonPath("$[0].username").value("Astrid Lindqvist"))
+                .andExpect(jsonPath("$[0].ownedCards").doesNotExist());
     }
 }
