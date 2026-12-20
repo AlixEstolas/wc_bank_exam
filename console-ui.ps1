@@ -170,7 +170,7 @@ function Show-UserCards {
         }
 
         $url = "$BackendBase/user/$([uri]::EscapeDataString($userId))"
-        $result = Invoke-Api -Method Get -Url $url
+        $result = Invoke-Api -Method Get -Url $url -CustomerId $userId
 
         if ($null -eq $result.StatusCode) {
             Set-Notice "Could not reach backend at $BackendBase." "Red"
@@ -223,7 +223,7 @@ function Show-UserCards {
         if ($outcome -eq "created") {
             while ($true) {
                 Start-Screen
-                $refresh = Invoke-Api -Method Get -Url "$BackendBase/user/$([uri]::EscapeDataString($data.userId))"
+                $refresh = Invoke-Api -Method Get -Url "$BackendBase/user/$([uri]::EscapeDataString($data.userId))" -CustomerId $data.userId
                 if ($null -eq $refresh.StatusCode) {
                     Set-Notice "Could not reach backend at $BackendBase." "Red"
                     break
@@ -723,7 +723,7 @@ function New-VirtualCard {
     Write-Host "Requesting virtual card..."
     $body = (@{ parentCardId = $ParentCardId } | ConvertTo-Json -Compress)
     $url = "$BackendBase/user/$([uri]::EscapeDataString($UserId))/virtual-card"
-    $result = Invoke-Api -Method Post -Url $url -Body $body
+    $result = Invoke-Api -Method Post -Url $url -Body $body -CustomerId $UserId
     if ($null -eq $result.StatusCode) {
         Set-Notice "Could not reach backend at $BackendBase." "Red"
         return "stay"
@@ -790,76 +790,6 @@ function Set-CardLock {
     return $false
 }
 
-function New-TestUser {
-    Clear-Screen
-    Write-Host "Creating test user..."
-    $result = Invoke-Api -Method Post -Url "$BackendBase/test/user"
-    if ($null -eq $result.StatusCode) {
-        Set-Notice "Could not reach backend at $BackendBase." "Red"
-        return
-    }
-    if ($result.StatusCode -eq 408) {
-        Set-Notice "Request timed out - couldn't confirm the user was created. Please try again." "Yellow"
-        return
-    }
-    if ($result.StatusCode -ne 200) {
-        Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
-        return
-    }
-    if ($result.Content -match ':\s*(\S+)\s*$') {
-        $userId = $Matches[1]
-        $lookup = Invoke-Api -Method Get -Url "$BackendBase/user/$([uri]::EscapeDataString($userId))"
-        if ($lookup.StatusCode -eq 200) {
-            $data = $lookup.Content | ConvertFrom-Json
-            Set-Notice "New user: $(Get-UserLabel $data)"
-            return
-        }
-    }
-    Set-Notice $result.Content
-}
-
-function List-Users {
-    Clear-Screen
-    Write-Host "Loading users..."
-    $result = Invoke-Api -Method Get -Url "$BackendBase/user"
-    if ($null -eq $result.StatusCode) {
-        Set-Notice "Could not reach backend at $BackendBase." "Red"
-        return
-    }
-    if ($result.StatusCode -eq 408) {
-        Set-Notice "Request timed out - please try again." "Yellow"
-        return
-    }
-    if ($result.StatusCode -ne 200) {
-        Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
-        return
-    }
-
-    Start-Screen
-    $users = $result.Content | ConvertFrom-Json
-    if ($null -eq $users) {
-        Write-Host "(no users yet)"
-        Write-Host ""
-        Read-Host "Press Enter to go back" | Out-Null
-        return
-    }
-    $users = @($users)
-    if ($users.Count -eq 0) {
-        Write-Host "(no users yet)"
-        Write-Host ""
-        Read-Host "Press Enter to go back" | Out-Null
-        return
-    }
-    Write-Host "Users ($($users.Count)):"
-    foreach ($user in $users) {
-        $name = $user.username
-        if ([string]::IsNullOrWhiteSpace($name)) { $name = "(no username)" }
-        Write-Host "  $($user.userId)  $name"
-    }
-    Write-Host ""
-    Read-Host "Press Enter to go back" | Out-Null
-}
-
 $script:Notice = $null
 $script:NoticeColor = "White"
 $keepGoing = $true
@@ -867,17 +797,13 @@ while ($keepGoing) {
     Start-Screen
     Write-Host "=== WC Bank Console ==="
     Write-Host "  [1] View a user's cards"
-    Write-Host "  [2] Create test user"
-    Write-Host "  [3] List users"
-    Write-Host "  [4] Clear screen"
+    Write-Host "  [2] Clear screen"
     Write-Host "  [0] Quit"
     $choice = Read-Host "Choose an option"
     if ($null -eq $choice) { break }
     switch ($choice.Trim()) {
         "1" { Show-UserCards }
-        "2" { New-TestUser }
-        "3" { List-Users }
-        "4" { }
+        "2" { }
         "0" { $keepGoing = $false }
         default { Set-Notice "Invalid option." "Yellow" }
     }

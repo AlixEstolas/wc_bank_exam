@@ -142,7 +142,8 @@ public class UserService {
     @Resource
     UserRepository userRepository;
 
-    RestClient client = RestClient.create("http://localhost:8067");
+    @Resource
+    RestClient client;
 
     public User createUser() {
         List<String> newCards = new ArrayList<>();

@@ -1,0 +1,54 @@
+services:
+  mongo:
+    image: mongo:8
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  cms:
+    build: ./wc_bank_cms
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/local
+    ports:
+      - "8067:8067"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  transactions:
+    build: ./wc_transactions_department_service
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/local
+      APP_CMS_BASE_URL: http://cms:8067
+    ports:
+      - "8070:8070"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      cms:
+        condition: service_started
+
+  backend:
+    build: ./wc_bank_backend
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/local
+      APP_CMS_BASE_URL: http://cms:8067
+      APP_TRANSACTIONS_BASE_URL: http://transactions:8070
+    ports:
+      - "8089:8089"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      cms:
+        condition: service_started
+      transactions:
+        condition: service_started
+
+volumes:
+  mongo_data:

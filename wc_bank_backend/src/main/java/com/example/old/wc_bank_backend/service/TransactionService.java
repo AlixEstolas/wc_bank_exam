@@ -3,6 +3,7 @@ package com.example.old.wc_bank_backend.service;
 import com.example.old.wc_bank_backend.entity.*;
 import com.example.old.wc_bank_backend.repository.CardRepository;
 import jakarta.annotation.Resource;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -21,13 +22,14 @@ public class TransactionService {
 
     private final RestClient client;
 
-    public TransactionService() {
+    public TransactionService(
+            @Value("${app.transactions.base-url:http://localhost:8070}") String transactionsBaseUrl) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(6));
 
         this.client = RestClient.builder()
-                .baseUrl("http://localhost:8070")
+                .baseUrl(transactionsBaseUrl)
                 .requestFactory(factory)
                 .build();
     }
