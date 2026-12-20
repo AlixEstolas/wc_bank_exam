@@ -21,6 +21,13 @@ public class UserController {
     public record UserCardsResponse(String userId, String username, List<String> ownedCards) {
     }
 
+    @GetMapping
+    public List<UserCardsResponse> getAllUsers() {
+        return userRepository.findAll().stream()
+                .map(user -> new UserCardsResponse(user.getUserId(), user.getUsername(), user.getOwnedCards()))
+                .toList();
+    }
+
     @GetMapping("{userId}")
     public ResponseEntity<UserCardsResponse> getUser(@PathVariable String userId) {
         return userRepository.findById(userId)

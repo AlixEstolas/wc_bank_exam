@@ -92,6 +92,35 @@ function New-TestUser {
     Write-Host $result.Content
 }
 
+function List-Users {
+    $result = Invoke-Api -Method Get -Url "$BackendBase/user"
+    if ($null -eq $result.StatusCode) {
+        Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
+        return
+    }
+    if ($result.StatusCode -ne 200) {
+        Write-Host "Backend returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red
+        return
+    }
+
+    $users = $result.Content | ConvertFrom-Json
+    if ($null -eq $users) {
+        Write-Host "(no users yet)"
+        return
+    }
+    $users = @($users)
+    if ($users.Count -eq 0) {
+        Write-Host "(no users yet)"
+        return
+    }
+    Write-Host "Users ($($users.Count)):"
+    foreach ($user in $users) {
+        $name = $user.username
+        if ([string]::IsNullOrWhiteSpace($name)) { $name = "(no username)" }
+        Write-Host "  $($user.userId)  $name"
+    }
+}
+
 function New-TestCard {
     $result = Invoke-Api -Method Post -Url "$CmsBase/cms/card/createTestCard"
     if ($null -eq $result.StatusCode) {
@@ -112,6 +141,7 @@ while ($keepGoing) {
     Write-Host "  [1] View a user's cards"
     Write-Host "  [2] Create test user"
     Write-Host "  [3] Create test card"
+    Write-Host "  [4] List users"
     Write-Host "  [0] Quit"
     $choice = Read-Host "Choose an option"
     if ($null -eq $choice) { break }
@@ -119,6 +149,7 @@ while ($keepGoing) {
         "1" { Show-UserCards }
         "2" { New-TestUser }
         "3" { New-TestCard }
+        "4" { List-Users }
         "0" { $keepGoing = $false }
         default { Write-Host "Invalid option." -ForegroundColor Yellow }
     }
