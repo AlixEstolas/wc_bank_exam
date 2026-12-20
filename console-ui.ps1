@@ -24,28 +24,35 @@ function Invoke-Api {
 }
 
 function Show-UserCards {
-    $userId = Read-Host "Enter user ID"
-    if ($null -eq $userId) { return }
-    $userId = $userId.Trim()
-    if ([string]::IsNullOrWhiteSpace($userId)) {
-        Write-Host "No user ID entered." -ForegroundColor Yellow
-        return
-    }
+    while ($true) {
+        $userId = Read-Host "Enter user ID"
+        if ($null -eq $userId) { return }
+        $userId = $userId.Trim()
+        if ([string]::IsNullOrWhiteSpace($userId)) {
+            Write-Host "No user ID entered." -ForegroundColor Yellow
+            return
+        }
 
-    $url = "$BackendBase/user/$([uri]::EscapeDataString($userId))"
-    $result = Invoke-Api -Method Get -Url $url
+        $url = "$BackendBase/user/$([uri]::EscapeDataString($userId))"
+        $result = Invoke-Api -Method Get -Url $url
 
-    if ($null -eq $result.StatusCode) {
-        Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
-        return
-    }
-    if ($result.StatusCode -eq 404) {
-        Write-Host "User '$userId' not found." -ForegroundColor Yellow
-        return
-    }
-    if ($result.StatusCode -ne 200) {
-        Write-Host "Backend returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red
-        return
+        if ($null -eq $result.StatusCode) {
+            Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
+            return
+        }
+        if ($result.StatusCode -eq 408) {
+            Write-Host "Request timed out - please try again." -ForegroundColor Yellow
+            continue
+        }
+        if ($result.StatusCode -eq 404) {
+            Write-Host "User '$userId' not found." -ForegroundColor Yellow
+            return
+        }
+        if ($result.StatusCode -ne 200) {
+            Write-Host "Backend returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red
+            return
+        }
+        break
     }
 
     $data = $result.Content | ConvertFrom-Json
@@ -59,28 +66,30 @@ function Show-UserCards {
     for ($i = 0; $i -lt $cards.Count; $i++) {
         Write-Host "  $($i + 1). $($cards[$i])"
     }
-    $pick = Read-Host "Select a card (1-$($cards.Count), blank to go back)"
-    if ($null -eq $pick) { return }
-    $pick = $pick.Trim()
-    if ([string]::IsNullOrWhiteSpace($pick)) { return }
-    $index = 0
-    if (-not [int]::TryParse($pick, [ref]$index) -or $index -lt 1 -or $index -gt $cards.Count) {
-        Write-Host "Invalid selection." -ForegroundColor Yellow
-        return
-    }
-    $cardId = $cards[$index - 1]
-    Show-CardDetails -CardId $cardId
-    $lock = Read-Host "Lock this card? (y/N)"
-    if ($null -ne $lock -and $lock.Trim() -match '^(y|yes)$') {
-        Lock-Card -CardId $cardId
+
+    while ($true) {
+        $pick = Read-Host "Select a card (1-$($cards.Count), blank to go back)"
+        if ($null -eq $pick) { return }
+        $pick = $pick.Trim()
+        if ([string]::IsNullOrWhiteSpace($pick)) { return }
+        $index = 0
+        if (-not [int]::TryParse($pick, [ref]$index) -or $index -lt 1 -or $index -gt $cards.Count) {
+            Write-Host "Invalid selection." -ForegroundColor Yellow
+            continue
+        }
+        Show-CardPage -CardId $cards[$index - 1]
     }
 }
 
-function Show-CardDetails {
+function Show-CardPage {
     param([string] $CardId)
     $result = Invoke-Api -Method Get -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))"
     if ($null -eq $result.StatusCode) {
         Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
+        return
+    }
+    if ($result.StatusCode -eq 408) {
+        Write-Host "Request timed out - please try again." -ForegroundColor Yellow
         return
     }
     if ($result.StatusCode -eq 404) {
@@ -107,6 +116,18 @@ function Show-CardDetails {
     Write-Host "  Online limit:          $($card.onlineTransactionLimit)"
     Write-Host "  Overseas limit:        $($card.overseasTransactionLimit)"
     Write-Host "  ATM limit:             $($card.atmTransactionLimit)"
+
+    while ($true) {
+        $action = Read-Host "Lock this card? (y/N)"
+        if ($null -eq $action) { return }
+        $action = $action.Trim()
+        if ($action -match '^(y|yes)$') {
+            if (Lock-Card -CardId $CardId) { return }
+            continue
+        }
+        if ($action -match '^(n|no)?$') { return }
+        Write-Host "Invalid option." -ForegroundColor Yellow
+    }
 }
 
 function Lock-Card {
@@ -114,17 +135,22 @@ function Lock-Card {
     $result = Invoke-Api -Method Post -Url "$BackendBase/cards/$([uri]::EscapeDataString($CardId))/lock"
     if ($null -eq $result.StatusCode) {
         Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
-        return
+        return $false
     }
     if ($result.StatusCode -eq 202) {
         Write-Host "Lock request accepted (pending - will apply shortly)."
-        return
+        return $true
     }
     if ($result.StatusCode -eq 409) {
-        Write-Host "Not accepted: a previous operation is still ongoing for this card." -ForegroundColor Yellow
-        return
+        Write-Host "A previous change is still pending for this card - please try again later." -ForegroundColor Yellow
+        return $true
+    }
+    if ($result.StatusCode -eq 408) {
+        Write-Host "Request timed out - couldn't confirm the lock. Please try again." -ForegroundColor Yellow
+        return $false
     }
     Write-Host "Backend returned $($result.StatusCode): $($result.Content)" -ForegroundColor Red
+    return $false
 }
 
 function Clear-Screen {
@@ -143,6 +169,10 @@ function New-TestUser {
     $result = Invoke-Api -Method Post -Url "$BackendBase/test/user"
     if ($null -eq $result.StatusCode) {
         Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
+        return
+    }
+    if ($result.StatusCode -eq 408) {
+        Write-Host "Request timed out - couldn't confirm the user was created. Please try again." -ForegroundColor Yellow
         return
     }
     if ($result.StatusCode -ne 200) {
@@ -165,6 +195,10 @@ function List-Users {
     $result = Invoke-Api -Method Get -Url "$BackendBase/user"
     if ($null -eq $result.StatusCode) {
         Write-Host "Could not reach backend at $BackendBase." -ForegroundColor Red
+        return
+    }
+    if ($result.StatusCode -eq 408) {
+        Write-Host "Request timed out - please try again." -ForegroundColor Yellow
         return
     }
     if ($result.StatusCode -ne 200) {

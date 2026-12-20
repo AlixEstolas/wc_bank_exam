@@ -3,12 +3,14 @@ package com.example.old.wc_bank_cms.controller;
 import com.example.old.wc_bank_cms.entity.Card;
 import com.example.old.wc_bank_cms.service.CardService;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
 
+@Slf4j
 @RestController
 @RequestMapping("cms/card")
 public class CardControlController {
@@ -50,7 +52,9 @@ public class CardControlController {
 
 
     private static void slow() throws InterruptedException {
-        Thread.sleep(Duration.ofSeconds(randomLong()));
+        Duration delay = Duration.ofSeconds(randomLong());
+        log.info("Delay for request: {}",delay.getSeconds());
+        Thread.sleep(delay);
         ResponseEntity.ok("done");
     }
 
