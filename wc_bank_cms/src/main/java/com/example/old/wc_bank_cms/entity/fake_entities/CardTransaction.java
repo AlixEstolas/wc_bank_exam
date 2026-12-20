@@ -21,4 +21,5 @@ public class CardTransaction {
     private String category;
     private BigDecimal amount;
     private Instant transactionDate;
+    private InstallmentPlan installment;
 }
