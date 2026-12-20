@@ -169,6 +169,8 @@ both scripts. They can run side by side in two terminals.
   card list with cardholder name, expiry, and parent card on its page (the CVV is only shown once, at creation).
 - **Colours.** White = success/accepted, yellow = validation, pending, not-found, or timeout, red = Backend unreachable
   or an unexpected status (e.g. `500` if `virtual-card` is stopped, `503` on transactions/loans after a CMS timeout).
+  Right after `virtual-card` is stopped, `[v]` usually shows the yellow `408` timeout notice instead of the red `500`
+  (see section 1.5 of the guide).
 
 ### Smoke test (~5 minutes)
 

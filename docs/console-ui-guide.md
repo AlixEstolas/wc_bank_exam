@@ -92,8 +92,12 @@ The **Request virtual card** action (`[v]`) calls the Backend, which forwards to
 `app.virtual-card.base-url` (overridable with `APP_VIRTUAL_CARD_BASE_URL`). The bundled `docker-compose.yml` starts
 the `virtual-card` service (built from `wc_virtual_card_service`, host port 8072) and sets the Backend's
 `APP_VIRTUAL_CARD_BASE_URL` to `http://virtual-card:8072`, so under plain `docker compose up` the flow works as
-described in section 3.8. If that service is stopped or unreachable, the Backend cannot confirm the request and the
-console shows a red `Backend returned 500: ...` message.
+described in section 3.8. If that service is stopped or unreachable, the Backend cannot confirm the request and
+reports the failed connection as either `408` or `500`, depending on how the connection fails: right after the
+`virtual-card` container is stopped the Backend usually hits its 3-second connect timeout and the console shows the
+yellow `Request timed out - couldn't confirm the virtual card. Please try again.` notice; when the connection is
+refused or the hostname no longer resolves it shows red `Backend returned 500: ...`. Retrying `v` after
+`docker compose start virtual-card` succeeds.
 
 ---
 
@@ -374,7 +378,8 @@ Sends `POST /user/{userId}/virtual-card` with `{ "parentCardId": "<selected card
 - `408` -> yellow `Request timed out - couldn't confirm the virtual card. Please try again.`
 - Unreachable -> red `Could not reach backend at http://localhost:8089.`
 - Other (including `500` if the `virtual-card` service is stopped or unreachable — see section 1.5) -> red
-  `Backend returned <code>: <message>`.
+  `Backend returned <code>: <message>`. With the service stopped the console shows either this or the yellow `408`
+  notice above, depending on how the Backend's connection attempt fails.
 
 ### 3.9 Notices and colours
 
@@ -447,7 +452,7 @@ Notices are shown at the top of whichever screen is drawn next, then cleared.
 | --- | --- | --- |
 | UI-24 | On a card page, press `v` (the bundled compose stack includes the `virtual-card` service — see section 1.5). | `Requesting virtual card...` then `Virtual card created` with a new card number, uppercase cardholder name, `MM/yy` expiry, 3-digit CVV, and parent card. Enter returns to the card list, which now lists 4 cards including the new one. |
 | UI-25 | Open the new virtual card. | Title `Card <number> (Credit|Debit)` matching the parent type; extra lines `Cardholder name`, `Expiry`, `Parent card`; controls and limit copied from the parent at creation time; CVV is not shown. |
-| UI-26 | `docker compose stop virtual-card`, then press `v` on a card (then `docker compose start virtual-card` and retry). | Red `Backend returned 500: ...` while the service is down; after restarting it, `v` succeeds as in UI-24. |
+| UI-26 | `docker compose stop virtual-card`, then press `v` on a card (then `docker compose start virtual-card` and retry). | Yellow `Request timed out - couldn't confirm the virtual card. Please try again.` (Backend `408`, usual right after stopping the service) or red `Backend returned 500: ...` (when the connection is refused or the hostname no longer resolves) while the service is down; the card page stays open. After restarting it, `v` succeeds as in UI-24. |
 
 **Failure modes**
 
@@ -480,7 +485,7 @@ Notices are shown at the top of whichever screen is drawn next, then cleared.
 | Yellow timeout message (frequent) | Expected: CMS adds a random 1–4 s per card call and the timeout is 4 s, so roughly 1 in 4 calls times out. Retry the action. |
 | Yellow `A previous change is still pending...` text on save | A lock/unlock/edit is still applying (up to 60 s, cache expires at 65 s). Wait and retry. |
 | Card page keeps showing `(pending - new value: ...)` | The CMS applies the change after a random 10–60 s. Leave and re-open the card after waiting. |
-| Red `Backend returned 500` on `[v]` | `virtual-card` service stopped or not reachable (section 1.5). Run `docker compose start virtual-card` or check its logs. |
+| Yellow `Request timed out - couldn't confirm the virtual card...` or red `Backend returned 500` on `[v]` | `virtual-card` service stopped or not reachable (section 1.5); the Backend reports the failed connection as `408` or `500` depending on how it fails. Run `docker compose start virtual-card` or check its logs. |
 | Red `Backend returned 503` on transactions/loans | Transient CMS lookup timeout from the transactions service (same 1-in-4 timeout as above); re-open the screen. |
 | Want a clean database | `docker compose down -v` then `docker compose up -d` (deletes all users, cards, transactions, loans, caches). |
 | Changed the Backend host port | Update `$BackendBase` in both `console-ui.ps1` and `test-data.ps1`. |
