@@ -7,6 +7,7 @@ import com.example.old.wc_bank_cms.repository.CardControlsRepository;
 import com.example.old.wc_bank_cms.repository.ProcessingCacheRepository;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
@@ -29,6 +30,11 @@ public class CardService {
 
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Value("${cms.apply-delay.min-seconds:10}")
+    private long minApplyDelaySeconds = 10;
+    @Value("${cms.apply-delay.max-seconds:60}")
+    private long maxApplyDelaySeconds = 60;
 
 
     public Card createTestCard() {
@@ -61,8 +67,8 @@ public class CardService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
-    public static long randomLong() {
-        return ThreadLocalRandom.current().nextLong(10, 61); // 10..60 inclusive
+    private long nextApplyDelaySeconds() {
+        return ThreadLocalRandom.current().nextLong(minApplyDelaySeconds, maxApplyDelaySeconds + 1);
     }
 
     public Card getCard(String cmsId) {
@@ -131,48 +137,53 @@ public class CardService {
         if (limit != null && (limit.compareTo(new BigDecimal("100")) < 0 || limit.compareTo(new BigDecimal("1000000")) > 0)) {
             throw new IllegalArgumentException("perTransactionLimit must be between 100 and 1000000");
         }
+        if (limit != null && limit.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("perTransactionLimit can have at most 2 decimal places");
+        }
         Card currentCard = getCard(cmsId);
         if (Objects.isNull(currentCard) || isPending(currentCard)) return false;
 
         ProcessingCache cachedOperation = objectMapper.convertValue(currentCard, ProcessingCache.class);
+        boolean changed = false;
 
-        if (changeList.getOnline() != null) {
+        if (changeList.getOnline() != null && currentCard.isOnline() != changeList.getOnline()) {
             log.info("mapping online");
-            if (currentCard.isOnline() != changeList.getOnline()) {
-                currentCard.setOnline(changeList.getOnline());
-                cachedOperation.setOnline(changeList.getOnline());
-                cachedOperation.setOnlineOperation(true);
-            }
+            currentCard.setOnline(changeList.getOnline());
+            cachedOperation.setOnline(changeList.getOnline());
+            cachedOperation.setOnlineOperation(true);
+            changed = true;
         }
-        if (changeList.getOverseas() != null) {
+        if (changeList.getOverseas() != null && currentCard.isOverseas() != changeList.getOverseas()) {
             log.info("mapping overseas");
-            if (currentCard.isOverseas() != changeList.getOverseas()) {
-                currentCard.setOverseas(changeList.getOverseas());
-                cachedOperation.setOverseas(changeList.getOverseas());
-                cachedOperation.setOverseasOperation(true);
-            }
+            currentCard.setOverseas(changeList.getOverseas());
+            cachedOperation.setOverseas(changeList.getOverseas());
+            cachedOperation.setOverseasOperation(true);
+            changed = true;
         }
-        if (changeList.getAtm() != null) {
+        if (changeList.getAtm() != null && currentCard.isAtm() != changeList.getAtm()) {
             log.info("mapping atm");
-            if (currentCard.isAtm() != changeList.getAtm()) {
-                currentCard.setAtm(changeList.getAtm());
-                cachedOperation.setAtm(changeList.getAtm());
-                cachedOperation.setAtmOperation(true);
-            }
+            currentCard.setAtm(changeList.getAtm());
+            cachedOperation.setAtm(changeList.getAtm());
+            cachedOperation.setAtmOperation(true);
+            changed = true;
         }
-        if (changeList.getPerTransactionLimit() != null) {
+        if (limit != null && currentCard.getPerTransactionLimit().compareTo(limit) != 0) {
             log.info("mapping perTransactionLimit");
-            if (currentCard.getPerTransactionLimit().compareTo(changeList.getPerTransactionLimit()) != 0) {
-                currentCard.setPerTransactionLimit(changeList.getPerTransactionLimit());
-                cachedOperation.setPerTransactionLimit(changeList.getPerTransactionLimit());
-                cachedOperation.setLimitOperation(true);
-            }
+            currentCard.setPerTransactionLimit(limit);
+            cachedOperation.setPerTransactionLimit(limit);
+            cachedOperation.setLimitOperation(true);
+            changed = true;
+        }
+
+        if (!changed) {
+            log.info("no control changes for cardId: {}", currentCard.getCardId());
+            return true;
         }
 
         cachedOperation.setRequestedAt(Instant.now());
         cachedOperation.setExpiresAt(Instant.now().plusSeconds(65));
         processingCacheRepository.save(cachedOperation);
-        long delay = randomLong();
+        long delay = nextApplyDelaySeconds();
         log.info("editControls operation delayed for {} seconds", delay);
 
         Thread.ofVirtual().start(() -> {
@@ -194,7 +205,7 @@ public class CardService {
         cachedOperation.setExpiresAt(Instant.now().plusSeconds(65));
         cachedOperation.setLockOperation(true);
         processingCacheRepository.save(cachedOperation);
-        long delay = randomLong();
+        long delay = nextApplyDelaySeconds();
         log.info("{} operation delayed for {} seconds", operation, delay);
 
         Thread.ofVirtual().start(() -> {

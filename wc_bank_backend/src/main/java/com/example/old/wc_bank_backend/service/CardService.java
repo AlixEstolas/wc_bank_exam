@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
 import java.net.SocketTimeoutException;
@@ -45,23 +46,30 @@ public class CardService {
             jitter = 100)
     public ResponseEntity<Card> getCard(String cardId) {
         String cmsId = getCardCmsId(cardId);
-        return client
-                .get()
-                .uri("cms/card/cards/{cmsId}", cmsId)
-                .retrieve()
-                .toEntity(Card.class);
+        try {
+            return client
+                    .get()
+                    .uri("cms/card/cards/{cmsId}", cmsId)
+                    .retrieve()
+                    .toEntity(Card.class);
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                throw new CardNotFoundException(cardId);
+            }
+            throw ex;
+        }
     }
 
     public boolean lockCard(String cardId) {
         String cmsId = getCardCmsId(cardId);
         String operation = "lock";
-        return lockOperation(cmsId, operation);
+        return lockOperation(cardId, cmsId, operation);
     }
 
     public boolean unlockCard(String cardId) {
         String cmsId = getCardCmsId(cardId);
         String operation = "unlock";
-        return lockOperation(cmsId, operation);
+        return lockOperation(cardId, cmsId, operation);
     }
 
     public boolean editCardControls(String cardId, CardControls changeList) {
@@ -69,21 +77,30 @@ public class CardService {
         if (limit != null && (limit.compareTo(new BigDecimal("100")) < 0 || limit.compareTo(new BigDecimal("1000000")) > 0)) {
             throw new IllegalArgumentException("perTransactionLimit must be between 100 and 1000000");
         }
+        if (limit != null && limit.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("perTransactionLimit can have at most 2 decimal places");
+        }
         String cmsId = getCardCmsId(cardId);
         ResponseEntity<Void> response = client
                 .put()
                 .uri("cms/card/cards/{cmsId}/controls", cmsId)
                 .body(changeList)
                 .exchange((req, res) -> ResponseEntity.status(res.getStatusCode()).headers(res.getHeaders()).build());
+        if (response.getStatusCode().value() == 404) {
+            throw new CardNotFoundException(cardId);
+        }
         return response.getStatusCode().value() == 202;
     }
 
-    private boolean lockOperation(String cmsId, String operation) {
+    private boolean lockOperation(String cardId, String cmsId, String operation) {
         ResponseEntity<Void> response = client
                 .post()
                 .uri("cms/card/cards/{cmsId}/{operation}", cmsId, operation)
                 .exchange((req, res) -> ResponseEntity.status(res.getStatusCode()).build());
 
+        if (response.getStatusCode().value() == 404) {
+            throw new CardNotFoundException(cardId);
+        }
         return response.getStatusCode().value() == 202;
     }
 

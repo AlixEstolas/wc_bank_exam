@@ -660,11 +660,17 @@ function Show-ControlsEditor {
                 if ($null -eq $entry) { break }
                 $entry = $entry.Trim()
                 if ([string]::IsNullOrWhiteSpace($entry)) { break }
-                if ($entry -match '^\d+(\.\d+)?$') {
-                    $limit = [decimal]::Parse($entry, $invariant)
-                    break
+                if ($entry -notmatch '^\d+(\.\d{1,2})?$') {
+                    Set-Notice "Invalid amount. Enter a number with up to 2 decimal places." "Yellow"
+                    continue
                 }
-                Set-Notice "Invalid amount. Enter a non-negative number." "Yellow"
+                $candidate = [decimal]::Parse($entry, $invariant)
+                if (($candidate -lt 100) -or ($candidate -gt 1000000)) {
+                    Set-Notice "Limit must be between 100 and 1000000." "Yellow"
+                    continue
+                }
+                $limit = $candidate
+                break
             }
             continue
         }
@@ -695,6 +701,10 @@ function Show-ControlsEditor {
             if ($result.StatusCode -eq 408) {
                 Set-Notice "Request timed out - couldn't confirm the control changes. Please try again." "Yellow"
                 return "reload"
+            }
+            if ($result.StatusCode -eq 404) {
+                Set-Notice "Card '$CardId' not found." "Yellow"
+                return "done"
             }
             Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"
             continue
@@ -770,6 +780,10 @@ function Set-CardLock {
     }
     if ($result.StatusCode -eq 408) {
         Set-Notice "Request timed out - couldn't confirm the $($Operation). Please try again." "Yellow"
+        return $true
+    }
+    if ($result.StatusCode -eq 404) {
+        Set-Notice "Card '$CardId' not found." "Yellow"
         return $true
     }
     Set-Notice "Backend returned $($result.StatusCode): $($result.Content)" "Red"

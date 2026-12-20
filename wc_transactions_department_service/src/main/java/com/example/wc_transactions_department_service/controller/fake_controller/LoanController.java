@@ -25,19 +25,9 @@ public class LoanController {
 
     @GetMapping
     private ResponseEntity<List<Loan>> getLoans(@PathVariable String cmsId) throws InterruptedException {
-        slow();
         List<Loan> loans = installmentService.getLoans(cmsId);
         if (Objects.isNull(loans)) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(loans);
     }
 
-    private static long randomLong() {
-        return ThreadLocalRandom.current().nextLong(1, 5);
-    }
-
-    private static void slow() throws InterruptedException {
-        Duration delay = Duration.ofSeconds(randomLong());
-        log.info("Delay for request: {}", delay.getSeconds());
-        Thread.sleep(delay);
-    }
 }

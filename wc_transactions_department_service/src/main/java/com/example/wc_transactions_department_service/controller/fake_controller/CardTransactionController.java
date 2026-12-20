@@ -32,7 +32,6 @@ public class CardTransactionController {
 
     @GetMapping
     private ResponseEntity<List<CardTransaction>> getTransactions(@PathVariable String cmsId) throws InterruptedException {
-        slow();
         List<CardTransaction> transactions = transactionService.getTransactions(cmsId);
         if (Objects.isNull(transactions)) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(transactions);
@@ -41,7 +40,6 @@ public class CardTransactionController {
     @GetMapping("{transactionId}/installment-options")
     private ResponseEntity<InstallmentOptionsResponse> getInstallmentOptions(
             @PathVariable String cmsId, @PathVariable String transactionId) throws InterruptedException {
-        slow();
         InstallmentOptionsResponse options = installmentService.getOptions(cmsId, transactionId);
         if (Objects.isNull(options)) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(options);
@@ -51,7 +49,6 @@ public class CardTransactionController {
     private ResponseEntity<?> convertToInstallment(
             @PathVariable String cmsId, @PathVariable String transactionId,
             @RequestBody InstallmentRequest request) throws InterruptedException {
-        slow();
         InstallmentService.ConversionResult result =
                 installmentService.convert(cmsId, transactionId, request.termMonths());
         if (Objects.nonNull(result.loan())) {
@@ -60,13 +57,5 @@ public class CardTransactionController {
         return ResponseEntity.status(result.status()).body(result.message());
     }
 
-    private static long randomLong() {
-        return ThreadLocalRandom.current().nextLong(1, 5);
-    }
 
-    private static void slow() throws InterruptedException {
-        Duration delay = Duration.ofSeconds(randomLong());
-        log.info("Delay for request: {}", delay.getSeconds());
-        Thread.sleep(delay);
-    }
 }

@@ -6,6 +6,7 @@ import com.example.old.wc_bank_cms.entity.ProcessingCache;
 import com.example.old.wc_bank_cms.service.CardService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,6 +22,11 @@ public class CardControlController {
     @Resource
     CardService cardService;
 
+    @Value("${cms.request-delay.min-seconds:1}")
+    private long minRequestDelaySeconds = 1;
+    @Value("${cms.request-delay.max-seconds:4}")
+    private long maxRequestDelaySeconds = 4;
+
 
     @PostMapping("createTestCard")
     private ResponseEntity<String> createTestCard() {
@@ -29,9 +35,12 @@ public class CardControlController {
     }
 
     @GetMapping("/cards/{cmsId}")
-    private ResponseEntity<Card> getCard(@PathVariable String cmsId) throws InterruptedException {
+    private ResponseEntity<?> getCard(@PathVariable String cmsId) throws InterruptedException {
         slow();
         Card card = cardService.getCard(cmsId);
+        if (Objects.isNull(card)) {
+            return ResponseEntity.status(404).body("Card not found");
+        }
         ProcessingCache processingCache = cardService.getProcessingCache(cmsId);
         return ResponseEntity
                 .status(200)
@@ -56,6 +65,9 @@ public class CardControlController {
     @PostMapping("/cards/{cmsId}/lock")
     private ResponseEntity<String> lockCard(@PathVariable String cmsId) throws InterruptedException {
         slow();
+        if (Objects.isNull(cardService.getCard(cmsId))) {
+            return ResponseEntity.status(404).body("Card not found");
+        }
         boolean lockReceived = cardService.lockCard(cmsId);
         return ResponseEntity
                 .status(lockReceived ? 202 : 409)
@@ -65,6 +77,9 @@ public class CardControlController {
     @PostMapping("/cards/{cmsId}/unlock")
     private ResponseEntity<String> unlockCard(@PathVariable String cmsId) throws InterruptedException {
         slow();
+        if (Objects.isNull(cardService.getCard(cmsId))) {
+            return ResponseEntity.status(404).body("Card not found");
+        }
         boolean lockReceived = cardService.unlockCard(cmsId);
         return ResponseEntity
                 .status(lockReceived ? 202 : 409)
@@ -74,6 +89,9 @@ public class CardControlController {
     @PutMapping("/cards/{cmsId}/controls")
     private ResponseEntity<String> editCardControls(@PathVariable String cmsId, @RequestBody CardControls changeList) throws InterruptedException {
         slow();
+        if (Objects.isNull(cardService.getCard(cmsId))) {
+            return ResponseEntity.status(404).body("Card not found");
+        }
         boolean editReceived = cardService.editCardControls(cmsId, changeList);
         return ResponseEntity
                 .status(editReceived ? 202 : 409)
@@ -81,16 +99,10 @@ public class CardControlController {
     }
 
 
-    private static long randomLong() {
-        return ThreadLocalRandom.current().nextLong(1, 5);
-    }
-
-
-    private static void slow() throws InterruptedException {
-        Duration delay = Duration.ofSeconds(randomLong());
-        log.info("Delay for request: {}", delay.getSeconds());
-        Thread.sleep(delay);
-        ResponseEntity.ok("done");
+    private void slow() throws InterruptedException {
+        long delay = ThreadLocalRandom.current().nextLong(minRequestDelaySeconds, maxRequestDelaySeconds + 1);
+        log.info("Delay for request: {}", delay);
+        Thread.sleep(Duration.ofSeconds(delay));
     }
 
 }
