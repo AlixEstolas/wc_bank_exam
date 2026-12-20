@@ -180,6 +180,7 @@ troubleshooting steps, and the screen-to-endpoint reference table.
 
 - I handled CMS slowness by adding a retry to the GET method this will retry the api call and help a more smoother user
   experience despite the CMS issues.
+- Because of this retry mechanism, I decided to use it to simulate the "1 in 10 calls is a timeout" situation.
 - For POST requests, I added a mongoDB "processingCache" collection. This will make sure that edits to the card remain
   PENDING until the CMS system finally finishes saving the changes. It also helps prevent duplicate edits to the card. A
   user would not be able to edit the card multiple times while a PENDING operation is ongoing which would prevent data
