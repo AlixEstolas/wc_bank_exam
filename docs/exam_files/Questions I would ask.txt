@@ -12,5 +12,7 @@ I would implement an email sending feature to be sent to the relevant department
 Because from the brief given it appears that the team does not have any transaction capabilities. 
 I would implement an email sending feature to be sent to the relevant department until this endpoint is received.
 
+6. is the "PENDING" and "APPLIED" for per-field or for the whole card no matter how small the change?
+
 
 
