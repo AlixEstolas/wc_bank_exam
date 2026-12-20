@@ -142,6 +142,7 @@ while ($keepGoing) {
     Write-Host "  [2] Create test user"
     Write-Host "  [3] Create test card"
     Write-Host "  [4] List users"
+    Write-Host "  [5] Clear screen"
     Write-Host "  [0] Quit"
     $choice = Read-Host "Choose an option"
     if ($null -eq $choice) { break }
@@ -150,6 +151,7 @@ while ($keepGoing) {
         "2" { New-TestUser }
         "3" { New-TestCard }
         "4" { List-Users }
+        "5" { Clear-Host }
         "0" { $keepGoing = $false }
         default { Write-Host "Invalid option." -ForegroundColor Yellow }
     }
