@@ -1,13 +1,13 @@
 package com.example.old.wc_bank_cms.service;
 
 import com.example.old.wc_bank_cms.entity.Card;
+import com.example.old.wc_bank_cms.entity.CardControls;
 import com.example.old.wc_bank_cms.entity.ProcessingCache;
 import com.example.old.wc_bank_cms.repository.CardControlsRepository;
 import com.example.old.wc_bank_cms.repository.ProcessingCacheRepository;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -126,42 +126,45 @@ public class CardService {
     }
 
 
-    public boolean editCardControls(String cmsId, String changeList) {
+    public boolean editCardControls(String cmsId, CardControls changeList) {
+        BigDecimal limit = changeList.getPerTransactionLimit();
+        if (limit != null && (limit.compareTo(new BigDecimal("100")) < 0 || limit.compareTo(new BigDecimal("1000000")) > 0)) {
+            throw new IllegalArgumentException("perTransactionLimit must be between 100 and 1000000");
+        }
         Card currentCard = getCard(cmsId);
         if (Objects.isNull(currentCard) || isPending(currentCard)) return false;
 
         ProcessingCache cachedOperation = objectMapper.convertValue(currentCard, ProcessingCache.class);
 
-        JsonNode node = objectMapper.readTree(changeList);
-        if (node.hasNonNull("online")) {
+        if (changeList.getOnline() != null) {
             log.info("mapping online");
-            if(currentCard.isOnline() != node.get("online").asBoolean()){
-                currentCard.setOnline(node.get("online").asBoolean());
-                cachedOperation.setOnline(node.get("online").asBoolean());
+            if (currentCard.isOnline() != changeList.getOnline()) {
+                currentCard.setOnline(changeList.getOnline());
+                cachedOperation.setOnline(changeList.getOnline());
                 cachedOperation.setOnlineOperation(true);
             }
         }
-        if (node.hasNonNull("overseas")) {
+        if (changeList.getOverseas() != null) {
             log.info("mapping overseas");
-            if(currentCard.isOverseas() != node.get("overseas").asBoolean()){
-                currentCard.setOverseas(node.get("overseas").asBoolean());
-                cachedOperation.setOverseas(node.get("overseas").asBoolean());
+            if (currentCard.isOverseas() != changeList.getOverseas()) {
+                currentCard.setOverseas(changeList.getOverseas());
+                cachedOperation.setOverseas(changeList.getOverseas());
                 cachedOperation.setOverseasOperation(true);
             }
         }
-        if (node.hasNonNull("atm")) {
+        if (changeList.getAtm() != null) {
             log.info("mapping atm");
-            if(currentCard.isAtm() != node.get("atm").asBoolean()){
-                currentCard.setAtm(node.get("atm").asBoolean());
-                cachedOperation.setAtm(node.get("atm").asBoolean());
+            if (currentCard.isAtm() != changeList.getAtm()) {
+                currentCard.setAtm(changeList.getAtm());
+                cachedOperation.setAtm(changeList.getAtm());
                 cachedOperation.setAtmOperation(true);
             }
         }
-        if (node.hasNonNull("perTransactionLimit")) {
+        if (changeList.getPerTransactionLimit() != null) {
             log.info("mapping perTransactionLimit");
-            if (!(currentCard.getPerTransactionLimit().compareTo(node.get("perTransactionLimit").asDecimal())==0)) {
-                currentCard.setPerTransactionLimit(node.get("perTransactionLimit").asDecimal());
-                cachedOperation.setPerTransactionLimit(node.get("perTransactionLimit").asDecimal());
+            if (currentCard.getPerTransactionLimit().compareTo(changeList.getPerTransactionLimit()) != 0) {
+                currentCard.setPerTransactionLimit(changeList.getPerTransactionLimit());
+                cachedOperation.setPerTransactionLimit(changeList.getPerTransactionLimit());
                 cachedOperation.setLimitOperation(true);
             }
         }

@@ -1,6 +1,7 @@
 package com.example.old.wc_bank_cms.controller;
 
 import com.example.old.wc_bank_cms.entity.Card;
+import com.example.old.wc_bank_cms.entity.CardControls;
 import com.example.old.wc_bank_cms.entity.ProcessingCache;
 import com.example.old.wc_bank_cms.service.CardService;
 import jakarta.annotation.Resource;
@@ -71,7 +72,7 @@ public class CardControlController {
     }
 
     @PutMapping("/cards/{cmsId}/controls")
-    private ResponseEntity<String> editCardControls(@PathVariable String cmsId, @RequestBody String changeList) throws InterruptedException {
+    private ResponseEntity<String> editCardControls(@PathVariable String cmsId, @RequestBody CardControls changeList) throws InterruptedException {
         slow();
         boolean editReceived = cardService.editCardControls(cmsId, changeList);
         return ResponseEntity
@@ -81,7 +82,7 @@ public class CardControlController {
 
 
     private static long randomLong() {
-        return ThreadLocalRandom.current().nextLong(1, 4);
+        return ThreadLocalRandom.current().nextLong(1, 5);
     }
 
 

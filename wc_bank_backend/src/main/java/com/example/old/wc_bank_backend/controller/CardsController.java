@@ -2,6 +2,7 @@ package com.example.old.wc_bank_backend.controller;
 
 
 import com.example.old.wc_bank_backend.entity.Card;
+import com.example.old.wc_bank_backend.entity.CardControls;
 import com.example.old.wc_bank_backend.entity.CardTransaction;
 import com.example.old.wc_bank_backend.entity.InstallmentOptionsResponse;
 import com.example.old.wc_bank_backend.entity.InstallmentRequest;
@@ -43,7 +44,7 @@ public class CardsController {
     }
 
     @PutMapping("{cardId}/controls")
-    private ResponseEntity<String> editCardControls(@PathVariable String cardId, @RequestBody String changeList) {
+    private ResponseEntity<String> editCardControls(@PathVariable String cardId, @RequestBody CardControls changeList) {
         boolean editAcknowledged = cardService.editCardControls(cardId, changeList);
         return ResponseEntity.status(editAcknowledged ? 202 : 409).build();
     }
