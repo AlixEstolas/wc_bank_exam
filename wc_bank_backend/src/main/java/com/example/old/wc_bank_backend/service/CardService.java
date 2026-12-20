@@ -35,11 +35,15 @@ public class CardService {
             maxRetries = 1,
             delay = 500,
             multiplier = 1,
-            maxDelay = 7000,
+            maxDelay = 6500,
             jitter = 100)
-    public Card getCard(String cardId) {
+    public ResponseEntity<Card> getCard(String cardId) {
         String cmsId = getCardCmsId(cardId);
-        return client.get().uri("cms/card/cards/{cmsId}", cmsId).retrieve().body(Card.class);
+        return client
+                .get()
+                .uri("cms/card/cards/{cmsId}", cmsId)
+                .retrieve()
+                .toEntity(Card.class);
     }
 
     public boolean lockCard(String cardId) {
@@ -60,7 +64,7 @@ public class CardService {
                 .put()
                 .uri("cms/card/cards/{cmsId}/controls", cmsId)
                 .body(changeList)
-                .exchange((req, res) -> ResponseEntity.status(res.getStatusCode()).build());
+                .exchange((req, res) -> ResponseEntity.status(res.getStatusCode()).headers(res.getHeaders()).build());
         return response.getStatusCode().value() == 202;
     }
 

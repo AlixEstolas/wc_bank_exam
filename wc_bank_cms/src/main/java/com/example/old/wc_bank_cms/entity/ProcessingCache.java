@@ -10,11 +10,14 @@ import java.time.Instant;
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
 public class ProcessingCache extends Card{
 
     private Instant requestedAt;
     private Instant expiresAt;
-    private String operation;
+    private boolean lockOperation = false;
+    private boolean overseasOperation = false;
+    private boolean atmOperation= false;
+    private boolean onlineOperation= false;
+    private boolean limitOperation= false;
 
 }

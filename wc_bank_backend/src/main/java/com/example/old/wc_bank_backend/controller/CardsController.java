@@ -18,8 +18,7 @@ public class CardsController {
 
     @GetMapping("{cardId}")
     private ResponseEntity<Card> getCard(@PathVariable String cardId){
-
-        return ResponseEntity.status(200).body(cardService.getCard(cardId));
+        return cardService.getCard(cardId);
     }
 
     @PostMapping("{cardId}/lock")

@@ -58,14 +58,19 @@ public class CardService {
     public Card getCard(String cmsId) {
         Card existingCard = cardControlsRepository.findById(cmsId).orElse(null);
         if (Objects.isNull(existingCard)) return null;
-
         return existingCard;
+    }
+
+    public ProcessingCache getProcessingCache(String cmsId) {
+        ProcessingCache existingCache =
+                processingCacheRepository.findById(cmsId).orElse(null);
+        if (Objects.isNull(existingCache)) return null;
+        return existingCache;
     }
 
     public boolean isPending(Card existingCard) {
         boolean result = false;
-        ProcessingCache existingCache =
-                processingCacheRepository.findById(existingCard.getCmsId()).orElse(null);
+        ProcessingCache existingCache = getProcessingCache(existingCard.getCmsId());
 
         if (Objects.nonNull(existingCache)) {
 
@@ -79,8 +84,8 @@ public class CardService {
         }
         log.info("Pending check for cardID: {} returned {}", existingCard.getCardId(), result);
         return result;
-
     }
+
 
     public boolean lockCard(String cmsId) {
         Card currentCard = getCard(cmsId);
@@ -115,21 +120,58 @@ public class CardService {
         Card currentCard = getCard(cmsId);
         if (Objects.isNull(currentCard) || isPending(currentCard)) return false;
 
+        ProcessingCache cachedOperation = objectMapper.convertValue(currentCard, ProcessingCache.class);
+
         JsonNode node = objectMapper.readTree(changeList);
         if (node.hasNonNull("online")) {
-            currentCard.setOnline(node.get("online").asBoolean());
+            log.info("mapping online");
+            if(currentCard.isOnline() != node.get("online").asBoolean()){
+                currentCard.setOnline(node.get("online").asBoolean());
+                cachedOperation.setOnline(node.get("online").asBoolean());
+                cachedOperation.setOnlineOperation(true);
+            }
         }
         if (node.hasNonNull("overseas")) {
-            currentCard.setOverseas(node.get("overseas").asBoolean());
+            log.info("mapping overseas");
+            if(currentCard.isOverseas() != node.get("overseas").asBoolean()){
+                currentCard.setOverseas(node.get("overseas").asBoolean());
+                cachedOperation.setOverseas(node.get("overseas").asBoolean());
+                cachedOperation.setOverseasOperation(true);
+            }
         }
         if (node.hasNonNull("atm")) {
-            currentCard.setAtm(node.get("atm").asBoolean());
+            log.info("mapping atm");
+            if(currentCard.isAtm() != node.get("atm").asBoolean()){
+                currentCard.setAtm(node.get("atm").asBoolean());
+                cachedOperation.setAtm(node.get("atm").asBoolean());
+                cachedOperation.setAtmOperation(true);
+            }
         }
         if (node.hasNonNull("perTransactionLimit")) {
-            currentCard.setPerTransactionLimit(node.get("perTransactionLimit").asDecimal());
+            log.info("mapping perTransactionLimit");
+            if (!(currentCard.getPerTransactionLimit().compareTo(node.get("perTransactionLimit").asDecimal())==0)) {
+                currentCard.setPerTransactionLimit(node.get("perTransactionLimit").asDecimal());
+                cachedOperation.setPerTransactionLimit(node.get("perTransactionLimit").asDecimal());
+                cachedOperation.setLimitOperation(true);
+            }
         }
 
-        scheduleOperation(currentCard, "controls");
+        cachedOperation.setRequestedAt(Instant.now());
+        cachedOperation.setExpiresAt(Instant.now().plusSeconds(65));
+        processingCacheRepository.save(cachedOperation);
+        long delay = randomLong();
+        log.info("editControls operation delayed for {} seconds", delay);
+
+        Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(Duration.ofSeconds(delay));
+                log.info("executing delayed editControls save cardId: {}", currentCard.getCardId());
+                cardControlsRepository.save(currentCard);
+                processingCacheRepository.delete(cachedOperation);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
+        });
         return true;
     }
 
@@ -137,7 +179,7 @@ public class CardService {
         ProcessingCache cachedOperation = objectMapper.convertValue(currentCard, ProcessingCache.class);
         cachedOperation.setRequestedAt(Instant.now());
         cachedOperation.setExpiresAt(Instant.now().plusSeconds(65));
-        cachedOperation.setOperation(operation);
+        cachedOperation.setLockOperation(true);
         processingCacheRepository.save(cachedOperation);
         long delay = randomLong();
         log.info("{} operation delayed for {} seconds", operation, delay);
